@@ -19,6 +19,17 @@ describe('money', () => {
   });
 });
 
+describe('sample catalogue gate', () => {
+  const { allowSampleCatalog } = lib('commerce/config');
+  it('is off by default', () => assert.equal(allowSampleCatalog({}), false));
+  it('is on in development when asked for', () => {
+    assert.equal(allowSampleCatalog({ KANJO_ALLOW_SAMPLE_CATALOG: 'true' }), true);
+  });
+  it('cannot be switched on in production', () => {
+    assert.equal(allowSampleCatalog({ NODE_ENV: 'production', KANJO_ALLOW_SAMPLE_CATALOG: 'true' }), false);
+  });
+});
+
 describe('payment mode', () => {
   const { paymentModeFromEnv } = lib('commerce/config');
   it('is disabled with no credentials', () => assert.equal(paymentModeFromEnv({}).kind, 'disabled'));

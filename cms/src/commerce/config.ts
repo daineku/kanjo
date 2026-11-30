@@ -68,11 +68,12 @@ export function paymentModeFromEnv(env: Env): PaymentMode {
 
 /**
  * Whether explicitly-marked sample products may be served to the storefront.
- * Off unless asked for, and the flag is named so that nobody sets it by
- * accident on the real store.
+ * Off unless asked for, and never on a production process whatever the flag
+ * says: a sample product must not be able to reach the real store through one
+ * mistyped variable. The mock payment provider is gated the same way.
  */
 export function allowSampleCatalog(env: Env): boolean {
-  return truthy(env.KANJO_ALLOW_SAMPLE_CATALOG);
+  return truthy(env.KANJO_ALLOW_SAMPLE_CATALOG) && !isProduction(env);
 }
 
 export function storefrontToken(env: Env): string | undefined {

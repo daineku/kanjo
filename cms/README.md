@@ -1,61 +1,46 @@
-# 🚀 Getting started with Strapi
+# The Kanjo Parts — CMS and commerce backend
 
-Strapi comes with a full featured [Command Line Interface](https://docs.strapi.io/dev-docs/cli) (CLI) which lets you scaffold and manage your project in seconds.
+Strapi 5 (Community Edition). The admin for the store, and the only process that
+touches orders, stock, payments, reviews, imports and TikTok Shop. The website
+in the repository root talks to it server-side through `/api/storefront/*`.
 
-### `develop`
+Full documentation: [`docs/store/`](../docs/store/README.md).
 
-Start your Strapi application with autoReload enabled. [Learn more](https://docs.strapi.io/dev-docs/cli#strapi-develop)
+## Run it locally
 
-```
-npm run develop
-# or
-yarn develop
-```
-
-### `start`
-
-Start your Strapi application with autoReload disabled. [Learn more](https://docs.strapi.io/dev-docs/cli#strapi-start)
-
-```
-npm run start
-# or
-yarn start
+```bash
+cd cms
+cp .env.example .env      # then generate the secrets it lists
+npm install
+npm run develop           # http://localhost:1337/admin — SQLite, no payments
 ```
 
-### `build`
+The first visitor to an empty admin creates the Super Admin account. Do that
+before exposing the instance to anything.
 
-Build your admin panel. [Learn more](https://docs.strapi.io/dev-docs/cli#strapi-build)
+To see the storefront against it, set a `STOREFRONT_API_TOKEN` (32+ characters)
+here, then run the website with `STORE_CMS_URL=http://localhost:1337` and
+`STORE_CMS_TOKEN=<the same value>`.
 
-```
-npm run build
-# or
-yarn build
-```
+## Scripts
 
-## ⚙️ Deployment
+| Script | What it does |
+|---|---|
+| `npm run develop` | Development server with admin rebuilds |
+| `npm run build` / `npm start` | Production build and server |
+| `npm run typecheck` | `tsc --noEmit` |
+| `npm test` | Compiles, then runs the unit, importer, TikTok, analytics and end-to-end suites on a throwaway SQLite database with the **mock** payment provider |
+| `npm run check` | typecheck + tests + admin build. Run before deploying |
+| `npm run seed:samples` | Loads eight clearly marked SAMPLE products for development. `-- --remove` deletes them |
 
-Strapi gives you many possible deployment options for your project including [Strapi Cloud](https://cloud.strapi.io). Browse the [deployment section of the documentation](https://docs.strapi.io/dev-docs/deployment) to find the best solution for your use case.
+## What is off until it is configured
 
-```
-yarn strapi deploy
-```
+| Feature | Needs |
+|---|---|
+| Storefront API | `STOREFRONT_API_TOKEN` — without it every storefront request is refused |
+| Payments | `STRIPE_SECRET_KEY` + `STRIPE_WEBHOOK_SECRET`, and *Checkout enabled* in Store settings |
+| TikTok Shop | `TIKTOK_SHOP_APP_KEY`, `TIKTOK_SHOP_APP_SECRET`, `TIKTOK_TOKEN_ENCRYPTION_KEY` |
+| R2 uploads | `R2_BUCKET_NAME` and the other `R2_*` variables; otherwise uploads stay in `public/uploads` |
 
-## 📚 Learn more
-
-- [Resource center](https://strapi.io/resource-center) - Strapi resource center.
-- [Strapi documentation](https://docs.strapi.io) - Official Strapi documentation.
-- [Strapi tutorials](https://strapi.io/tutorials) - List of tutorials made by the core team and the community.
-- [Strapi blog](https://strapi.io/blog) - Official Strapi blog containing articles made by the Strapi team and the community.
-- [Changelog](https://strapi.io/changelog) - Find out about the Strapi product updates, new features and general improvements.
-
-Feel free to check out the [Strapi GitHub repository](https://github.com/strapi/strapi). Your feedback and contributions are welcome!
-
-## ✨ Community
-
-- [Discord](https://discord.strapi.io) - Come chat with the Strapi community including the core team.
-- [Forum](https://forum.strapi.io/) - Place to discuss, ask questions and find answers, show your Strapi project and get feedback or just talk with other Community members.
-- [Awesome Strapi](https://github.com/strapi/awesome-strapi) - A curated list of awesome things related to Strapi.
-
----
-
-<sub>🤫 Psst! [Strapi is hiring](https://strapi.io/careers).</sub>
+Sample products and the mock payment provider cannot be enabled when
+`NODE_ENV=production`, whatever the environment says.

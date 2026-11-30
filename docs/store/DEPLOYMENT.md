@@ -9,9 +9,10 @@
 | Database | existing Supabase project, **new schema `kanjo_store`** | Strapi creates its tables on first boot |
 | Store media | Cloudflare R2, new bucket `thekanjo-store-media` | — |
 
-**Merging this branch changes nothing on thekanjo.com** until the three
-`STORE_*` variables are set on Vercel: store routes 404, PARTS is hidden, the
-homepage is unchanged.
+**Merging this branch changes nothing on thekanjo.com** until `STORE_CMS_URL`
+and `STORE_CMS_TOKEN` are both set on Vercel: store routes 404, PARTS is hidden,
+the homepage is unchanged. (The one exception is a phone-layout fix to the
+reading-page header, which applies to `/updates`, `/privacy` and `/terms` too.)
 
 ### Why the CMS is not on Vercel
 
