@@ -556,6 +556,18 @@
     min-height: 38px;
     padding: 5px 10px;
   }
+
+  /* The reading-page and store header starts below the rail. globals.css still
+     sizes the phone lane for the single horizontal row the rail used to be;
+     now that it is a column (38px rows, 2px gaps) that lane ends above the
+     rail's last link, and the wordmark sat underneath it. Scoped to the header
+     bar so the homepage hero, which reads the same lane, does not move. */
+  #app-root[data-social-cluster='true'] .k-site-header-bar {
+    padding-top: calc(
+      max(var(--k-space-md), env(safe-area-inset-top)) + var(--k-social-count, 0) * 40px +
+        var(--k-space-sm, 8px)
+    );
+  }
 }
 
 /* CTA buttons use the supplied section-badge artwork as their plate. No generic
