@@ -20,7 +20,7 @@ servers; see "What has been verified" in each section.
 3. Customer pays on Stripe's hosted page and returns to
    `/checkout/success?ref=…` — a courtesy page; **it does not mark anything
    paid**.
-4. Stripe calls `POST https://cms.thekanjo.com/api/storefront/payments/webhook/stripe`.
+4. Stripe calls `POST https://<cms-domain>/api/storefront/payments/webhook/stripe`.
    The CMS verifies the signature over the raw body, records the event id
    (unique), and:
    - `checkout.session.completed` (paid) / `checkout.session.async_payment_succeeded` → order *paid*, stock committed, exactly once; amount and currency must match the order or it is flagged, not fulfilled.
@@ -33,7 +33,7 @@ servers; see "What has been verified" in each section.
 
 Checkout is offered only when **both** Store settings → *Checkout enabled* is
 on **and** valid keys are configured. A `sk_test_` key on production is refused
-unless `KANJO_ALLOW_TEST_PAYMENTS=true` (use that on staging only); every test
+unless `STORE_ALLOW_TEST_PAYMENTS=true` (use that on staging only); every test
 order is flagged `isTest`, labelled TEST MODE on the site and excluded from
 analytics.
 
@@ -53,7 +53,7 @@ analytics.
    *Checkout Sessions*, *Refunds* and read access to *PaymentIntents*,
    *Charges*, *Balance transactions* (or use the secret key).
 3. **Developers → Webhooks → Add endpoint**:
-   `https://cms.thekanjo.com/api/storefront/payments/webhook/stripe`, events:
+   `https://<cms-domain>/api/storefront/payments/webhook/stripe`, events:
    `checkout.session.completed`, `checkout.session.async_payment_succeeded`,
    `checkout.session.async_payment_failed`, `checkout.session.expired`,
    `refund.created`, `refund.updated`, `refund.failed`, `charge.updated`,
@@ -62,7 +62,7 @@ analytics.
 4. Enter `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` **directly** in the
    CMS host's secret settings. Never in chat, email or the repository.
 5. First do all of this with **test-mode** keys on a staging CMS
-   (`KANJO_ALLOW_TEST_PAYMENTS=true`) and run the validation below. Then
+   (`STORE_ALLOW_TEST_PAYMENTS=true`) and run the validation below. Then
    repeat with live keys on production and switch on *Checkout enabled*.
 
 ### Validation before going live (test mode, staging)
@@ -105,9 +105,9 @@ analytics.
 - Integration needs a **custom app** in the *global* Partner Center
   (partner.tiktokshop.com) and the seller's authorisation.
 
-These facts are also shown as a checklist on **Kanjo Ops → TikTok**.
+These facts are also shown as a checklist on **Store Ops → TikTok**.
 
-### What is built (`cms/src/tiktok/`, Kanjo Ops → TikTok)
+### What is built (`cms/src/tiktok/`, Store Ops → TikTok)
 
 - Connection status; OAuth authorise link with a signed, expiring `state`;
   code → token exchange (`grant_type=authorized_code`); token refresh;
@@ -122,7 +122,7 @@ These facts are also shown as a checklist on **Kanjo Ops → TikTok**.
 - Order import (polling + webhooks) → `importMarketplaceOrder`, idempotent per
   TikTok order id; cancellation returns stock.
 - Tracking push when a TikTok order is marked shipped.
-- Webhook receiver `POST /api/kanjo-ops/tiktok/webhook` with signature
+- Webhook receiver `POST /api/integrations/tiktok/webhook` with signature
   verification and notification-id dedupe.
 - Refuses to list samples, used parts, unverified authenticity or uncleared
   images.
@@ -141,12 +141,12 @@ Raise the marketplace buffer on scarce items to make conflicts rarer.
 1. Seller opens TikTok Shop Thailand and passes verification (and Brand
    Qualification if listing branded goods).
 2. In Partner Center (global), create a **custom app** for that seller; set
-   redirect URL `https://cms.thekanjo.com/api/kanjo-ops/tiktok/oauth/callback`
-   and webhook URL `https://cms.thekanjo.com/api/kanjo-ops/tiktok/webhook`;
+   redirect URL `https://<cms-domain>/api/integrations/tiktok/oauth/callback`
+   and webhook URL `https://<cms-domain>/api/integrations/tiktok/webhook`;
    enable Product, Order, Fulfillment, Logistics, Authorization APIs.
 3. Set `TIKTOK_SHOP_APP_KEY`, `TIKTOK_SHOP_APP_SECRET`, `TIKTOK_SHOP_SERVICE_ID`
    and `TIKTOK_TOKEN_ENCRYPTION_KEY` (`openssl rand -base64 32`) on the CMS host.
-4. Kanjo Ops → TikTok → **Authorise**; the seller signs in and approves.
+4. Store Ops → TikTok → **Authorise**; the seller signs in and approves.
 5. Map categories (`tiktokCategoryId`), set `TIKTOK_SHIPPING_PROVIDER_MAP`, then
    switch on *sync products*, *sync inventory*, *import orders* one at a time.
 

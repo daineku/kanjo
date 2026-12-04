@@ -1,4 +1,4 @@
-# The Kanjo Parts — system overview
+# LAPFIRE Parts — system overview
 
 The store is two applications in one repository:
 
@@ -8,10 +8,10 @@ The store is two applications in one repository:
 | **CMS + commerce backend** | `cms/` (Strapi 5 CE) | a Node host (see [DEPLOYMENT.md](DEPLOYMENT.md)) | Admin for everything; orders, stock, payments, reviews, imports, TikTok Shop. |
 
 ```
-browser ──► thekanjo.com (Next.js)
+browser ──► <store-domain> (Next.js)
               │  server-side only, Bearer STORE_CMS_TOKEN
               ▼
-            cms.thekanjo.com/api/storefront/*  (Strapi custom API)
+            <cms-domain>/api/storefront/*  (Strapi custom API)
               │                       ▲
               ▼                       │ signed webhooks
             PostgreSQL            Stripe / TikTok Shop
@@ -36,10 +36,12 @@ wishlist-style cart and no payment button.
   requires the server token and returns hand-built allowlisted shapes
   (`cms/src/commerce/catalog.ts`). Cost prices, suppliers, source URLs, emails
   and addresses have no path to a browser.
-- **Separate database schema.** Strapi's tables live in their own Postgres
-  schema (`kanjo_store`) in the existing Supabase project, apart from
-  `public.thekanjo_site` and anything of Daineku's. Strapi's schema sync only
-  ever touches its own schema.
+- **Separate database.** The store's tables live in their own PostgreSQL
+  schema (`store`), reached through a login that can see nothing else. The
+  recommendation is a dedicated database project for the store rather than a
+  schema inside the project shared with the studio site — the reasons are in
+  [SECURITY.md](SECURITY.md). Strapi's schema sync only ever touches its own
+  schema (verified: three boots on PostgreSQL created nothing in `public`).
 
 ## Data ownership — one authoritative home per entity
 
@@ -71,12 +73,21 @@ publishing rewrites), so stock lives in `inventory-item`, which has none.
 | Order status follows the state machine; `shipped` needs tracking | `orders.ts` `transitionProblem`, `guards.ts` |
 | Publishing requires review approval, real copy, weight, HS code, cleared image rights, evidence for "genuine" | `validation.ts` |
 | Shipping is quoted only from rates marked **verified** | `cart.ts` |
-| "Verified purchase" only from a shipped/delivered, non-test order | `reviews.ts`, `guards.ts` |
+| "Verified purchase" only for a reviewer who proved they hold the order (reference + order token), on a shipped/delivered, non-test order | `reviews.ts`, `guards.ts` |
+| Checkout is closed unless payment credentials AND a pinned `STOREFRONT_ORIGIN` are both valid | `config.ts` `checkoutConfigIssue` |
+| A test-mode payment event can never pay a live order, nor the reverse | `checkout.ts` `markPaid` |
+| Idempotency keys are unique in the DATABASE, not just in validation | `integrity.ts` |
+| The Fulfillment Partner role is read back and checked at every boot; revoked if wider than defined | `roles.ts` |
+| An email failure never changes an order; one email per event | `cms/src/email/` |
 | Sample products are never served in production, never sellable, never indexed | `catalog.ts`, `checkout.ts`, storefront |
 | Ledgers (payment events, order events, stock movements, audit) are append-only | `guards.ts` |
 
 ## Documents
 
+- [SECURITY.md](SECURITY.md) — who can see what, order-bound review verification, test/live isolation, the PostgreSQL findings, the database recommendation
+- [EMAIL.md](EMAIL.md) — transactional email: what is sent, when, and how to switch it on
+- [BRAND.md](BRAND.md) — LAPFIRE naming: what is public, what is an internal identifier
+- [ENVIRONMENTS.md](ENVIRONMENTS.md) — staging and production environment templates
 - [OPERATIONS.md](OPERATIONS.md) — daily use: products, stock, imports, orders, refunds, reviews, shipping, roles
 - [INTEGRATIONS.md](INTEGRATIONS.md) — Stripe and TikTok Shop setup
 - [DEPLOYMENT.md](DEPLOYMENT.md) — hosting, environment variables, release, rollback, troubleshooting

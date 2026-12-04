@@ -51,7 +51,7 @@ hosting dashboards** — never sent by chat or email, never committed.
       branded items; confirm with a TikTok account manager whether automotive
       parts (and used parts) are listable.
 - [ ] Create a custom app in Partner Center; set the app variables on the CMS
-      host; authorise from Kanjo Ops → TikTok.
+      host; authorise from Store Ops → TikTok.
 
 ## 6. Admin accounts
 

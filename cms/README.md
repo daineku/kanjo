@@ -1,4 +1,4 @@
-# The Kanjo Parts — CMS and commerce backend
+# LAPFIRE Parts — CMS and commerce backend
 
 Strapi 5 (Community Edition). The admin for the store, and the only process that
 touches orders, stock, payments, reviews, imports and TikTok Shop. The website
@@ -30,6 +30,7 @@ here, then run the website with `STORE_CMS_URL=http://localhost:1337` and
 | `npm run build` / `npm start` | Production build and server |
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm test` | Compiles, then runs the unit, importer, TikTok, analytics and end-to-end suites on a throwaway SQLite database with the **mock** payment provider |
+| `npm run test:postgres` | The end-to-end suite on PostgreSQL. Needs `TEST_DATABASE_URL` pointing at a **disposable** local database |
 | `npm run check` | typecheck + tests + admin build. Run before deploying |
 | `npm run seed:samples` | Loads eight clearly marked SAMPLE products for development. `-- --remove` deletes them |
 
@@ -38,7 +39,8 @@ here, then run the website with `STORE_CMS_URL=http://localhost:1337` and
 | Feature | Needs |
 |---|---|
 | Storefront API | `STOREFRONT_API_TOKEN` — without it every storefront request is refused |
-| Payments | `STRIPE_SECRET_KEY` + `STRIPE_WEBHOOK_SECRET`, and *Checkout enabled* in Store settings |
+| Payments | `STRIPE_SECRET_KEY` + `STRIPE_WEBHOOK_SECRET` + a valid `STOREFRONT_ORIGIN`, and *Checkout enabled* in Store settings |
+| Email | `EMAIL_PROVIDER`, `EMAIL_API_KEY`, `EMAIL_FROM` — see `docs/store/EMAIL.md` |
 | TikTok Shop | `TIKTOK_SHOP_APP_KEY`, `TIKTOK_SHOP_APP_SECRET`, `TIKTOK_TOKEN_ENCRYPTION_KEY` |
 | R2 uploads | `R2_BUCKET_NAME` and the other `R2_*` variables; otherwise uploads stay in `public/uploads` |
 

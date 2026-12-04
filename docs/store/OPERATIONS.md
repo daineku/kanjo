@@ -1,6 +1,6 @@
 # Operating the store
 
-All of this happens in the Strapi admin (`https://cms.thekanjo.com/admin`).
+All of this happens in the Strapi admin (`https://<cms-domain>/admin`).
 
 ## Roles
 
@@ -72,14 +72,14 @@ buffer** holds units back from TikTok Shop so a web sale and a TikTok sale
 cannot both take the last unit. Low-stock threshold drives the "low stock"
 label and analytics alerts.
 
-## Supplier imports (Kanjo Ops → Imports)
+## Supplier imports (Store Ops → Imports)
 
 Pipeline: supplier → CSV/feed → normalise → duplicate check → **human review**
 → draft product → you finish and publish.
 
 1. Create the **Supplier** (platform, access method, **content rights**).
 2. Fill `cms/templates/supplier-import-template.csv` (see the README beside it).
-3. Kanjo Ops → Imports: choose the supplier, upload. Each row is validated and
+3. Store Ops → Imports: choose the supplier, upload. Each row is validated and
    checked for duplicates (same supplier reference, same source URL, same SKU,
    similar names).
 4. Approve or reject rows. **Promote** turns approved rows into **draft**
@@ -146,8 +146,12 @@ record the refund here for reporting.
 ## Reviews
 
 New reviews arrive as **pending** and are invisible until you set *approved*.
-*Verified purchase* is set automatically when the reviewer's email has a
-shipped or delivered order for that product; you cannot tick it otherwise.
+*Verified purchase* needs proof of the order, not an email address: the
+customer starts the review from their order page (reached from their own
+browser after checkout, or from the link in an order email). Such a review
+shows an **Order reference**, and is labelled verified once that order is
+shipped or delivered. You cannot type an order reference in, and you cannot
+tick *Verified purchase* on a review that has none.
 Add a reply in **Admin reply**. Three abuse reports from different visitors
 return a review to *pending*. There is no seed data for reviews, and there
 must never be.
@@ -167,7 +171,7 @@ are not indexed until **Legal reviewed** is ticked with a name in **Legal
 reviewed by**. Do not tick it until a lawyer or the merchant has approved the
 final text.
 
-## Analytics (Kanjo Ops → Analytics)
+## Analytics (Store Ops → Analytics)
 
 Revenue, refunds and net revenue are **actual**. Payment fees are **actual**
 when Stripe has reported them (in THB, the settlement currency — shown
@@ -182,6 +186,6 @@ Stripe balance report.
 
 `cd cms && npm run seed:samples` creates eight products named "SAMPLE …"
 (`isSample`), visible only when the CMS runs with
-`KANJO_ALLOW_SAMPLE_CATALOG=true`; never purchasable, never indexed.
+`STORE_ALLOW_SAMPLE_CATALOG=true`; never purchasable, never indexed.
 `npm run seed:samples -- --remove` deletes them. The script refuses to run in
 production.
