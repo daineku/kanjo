@@ -1,8 +1,8 @@
 'use client'
 
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
-import { downscaleImage, elapsedSince, postStore } from '@/lib/store/browser'
+import { downscaleImage, elapsedSince, orderToken, postStore } from '@/lib/store/browser'
 
 /**
  * Writing a review, and reporting one.
@@ -18,11 +18,30 @@ export function ReviewForm({ productSlug }: { productSlug: string }) {
   const [status, setStatus] = useState<'idle' | 'sending' | 'sent'>('idle')
   const [message, setMessage] = useState<string | null>(null)
   const [fields, setFields] = useState<Record<string, string>>({})
+  const [linked, setLinked] = useState(false)
+  /**
+   * The order this review is being written from, when the visitor arrived
+   * through their order page (`?order=REF`) and this browser holds that
+   * order's token. Only then can the review carry a Verified Purchase label:
+   * a typed reference or an email address proves nothing.
+   */
+  const [order, setOrder] = useState<{ reference: string; token: string } | null>(null)
+
+  useEffect(() => {
+    const reference = new URLSearchParams(window.location.search).get('order')?.trim().toUpperCase()
+    if (!reference || !/^[A-Z0-9-]{4,40}$/.test(reference)) return
+    const token = orderToken(reference)
+    if (!token) return
+    setOrder({ reference, token })
+    started.current = performance.now()
+    setOpen(true)
+  }, [])
 
   if (status === 'sent') {
     return (
       <p className="k-small k-store-buy-added" role="status">
         THANK YOU. YOUR REVIEW HAS BEEN SUBMITTED AND WILL APPEAR ONCE IT HAS BEEN MODERATED.
+        {linked ? ' IT IS LINKED TO YOUR ORDER.' : ''}
       </p>
     )
   }
@@ -59,14 +78,14 @@ export function ReviewForm({ productSlug }: { productSlug: string }) {
       return
     }
 
-    const result = await postStore('/api/store/reviews', {
+    const result = await postStore<{ purchaseLinked?: boolean }>('/api/store/reviews', {
       productSlug,
       rating: Number(value('rating')),
       title: value('title') || undefined,
       body: value('body'),
       authorName: value('authorName'),
       email: value('email'),
-      orderReference: value('orderReference') || undefined,
+      ...(order ? { orderReference: order.reference, orderToken: order.token } : {}),
       photos,
       website: value('website'),
       elapsedMs: elapsedSince(started.current),
@@ -77,6 +96,7 @@ export function ReviewForm({ productSlug }: { productSlug: string }) {
       setFields(result.error.fields ?? {})
       return
     }
+    setLinked(result.data?.purchaseLinked === true)
     setStatus('sent')
   }
 
@@ -117,10 +137,11 @@ export function ReviewForm({ productSlug }: { productSlug: string }) {
           <input type="email" name="email" required maxLength={254} autoComplete="email" />
         </label>
       </div>
-      <label className="k-store-field">
-        <span className="k-small">ORDER REFERENCE (OPTIONAL, FOR A VERIFIED PURCHASE LABEL)</span>
-        <input name="orderReference" maxLength={40} />
-      </label>
+      <p className="k-small k-store-hint">
+        {order
+          ? `LINKED TO ORDER ${order.reference}. YOUR REVIEW WILL BE LABELLED VERIFIED PURCHASE ONCE THE ORDER HAS SHIPPED.`
+          : 'BOUGHT THIS FROM US? OPEN YOUR ORDER FROM THE LINK IN YOUR ORDER EMAIL AND START THE REVIEW THERE TO GET A VERIFIED PURCHASE LABEL.'}
+      </p>
       <label className="k-store-field">
         <span className="k-small">PHOTOS (OPTIONAL, UP TO 3)</span>
         <input type="file" name="photos" accept="image/jpeg,image/png,image/webp" multiple />

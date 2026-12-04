@@ -546,7 +546,7 @@ export type StoreErrorBody = {
 /**
  * The storefront API, as the CMS serves it under `<STORE_CMS_URL>/api/storefront`.
  * Every request carries `Authorization: Bearer <STORE_CMS_TOKEN>`; mutating
- * requests also carry `x-kanjo-client-ip` so the backend can rate-limit per
+ * requests also carry `x-store-client-ip` so the backend can rate-limit per
  * visitor. The browser never calls the CMS: it calls this site's own
  * /api/store/* route handlers, which hold the token.
  *

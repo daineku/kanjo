@@ -3,11 +3,12 @@ import { notFound } from 'next/navigation'
 
 import { OrderView } from '@/components/store/OrderView'
 import { StoreSection } from '@/components/store/StoreChrome'
-import { PRIVATE_ROBOTS, STORE_NAME } from '@/lib/seo/store'
+import { PRIVATE_ROBOTS } from '@/lib/seo/store'
 import { loadStorePage, type SearchParams } from '@/lib/store/page'
+import { STORE_TITLE } from '@/lib/store/brand'
 
 export const metadata: Metadata = {
-  title: `Order status - ${STORE_NAME}`,
+  title: { absolute: `Order status | ${STORE_TITLE}` },
   robots: PRIVATE_ROBOTS,
   // The URL may carry a one-time `?t=` token; never send it onward as a referrer.
   referrer: 'no-referrer',

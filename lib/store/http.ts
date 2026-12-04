@@ -7,6 +7,7 @@ import { deploymentMode } from '@/lib/runtime/mode'
 import { siteOrigin } from '@/lib/seo/metadata'
 
 import { storePost } from './client'
+import { clientIpFromHeaders } from './config'
 import { storeEnabled } from './server'
 import type { StoreErrorBody, StoreErrorCode } from './types'
 
@@ -94,9 +95,7 @@ async function sameSite(request: Request): Promise<boolean> {
 }
 
 export function clientIp(request: Request): string {
-  const forwarded = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim()
-  const ip = forwarded || request.headers.get('x-real-ip')?.trim() || 'unknown'
-  return /^[0-9a-fA-F:.]{3,45}$/.test(ip) ? ip : 'unknown'
+  return clientIpFromHeaders((name) => request.headers.get(name), { onVercel: Boolean(process.env.VERCEL) })
 }
 
 type Prepared =

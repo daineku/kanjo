@@ -1,3 +1,4 @@
+import { STORE_BRAND } from './brand'
 import type {
   Authenticity,
   AvailabilityState,
@@ -34,7 +35,7 @@ export const AUTHENTICITY_DETAIL: Record<Authenticity, string> = {
     'A replacement part made by a third party. It is not made by the vehicle manufacturer or by an aftermarket brand named in the title.',
   replica_reproduction:
     'A replica or reproduction. It is not made by the original brand and is not sold as genuine.',
-  custom_made: 'Designed and made to order by The Kanjo. Not an OEM or branded aftermarket part.',
+  custom_made: `Designed and made to order by ${STORE_BRAND}. Not an OEM or branded aftermarket part.`,
   unverified: 'The origin of this part has not been verified. It is not represented as genuine.',
 }
 

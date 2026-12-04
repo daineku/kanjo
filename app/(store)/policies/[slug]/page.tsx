@@ -7,6 +7,7 @@ import { renderRichText } from '@/lib/richText'
 import { STORE_NAME, storePageMetadata } from '@/lib/seo/store'
 import { getStorePages } from '@/lib/store/client'
 import { loadStorePage } from '@/lib/store/page'
+import { STORE_TITLE } from '@/lib/store/brand'
 
 type Props = { params: Promise<{ slug: string }> }
 
@@ -23,10 +24,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params
   const { settings } = await loadStorePage()
   const page = (await getStorePages())?.find((entry) => entry.slug === slug)
-  if (!page) return { title: STORE_NAME, robots: { index: false } }
+  if (!page) return { title: { absolute: STORE_TITLE }, robots: { index: false } }
   return storePageMetadata(settings, {
     title: page.title,
-    description: `${page.title} for ${STORE_NAME}.`,
+    description: `${page.title} for ${STORE_TITLE}.`,
     path: `/policies/${page.slug}`,
     noIndex: !page.legalReviewed,
   })

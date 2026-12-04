@@ -21,6 +21,8 @@ export function OrderView({ reference, linkToken }: { reference: string; linkTok
   const [order, setOrder] = useState<OrderPublic | null>(null)
   const [state, setState] = useState<'checking' | 'need-email' | 'loaded'>('checking')
   const [message, setMessage] = useState<string | null>(null)
+  /** True when this browser proved ownership with a token, not just an email. */
+  const [proven, setProven] = useState(false)
 
   const lookup = useCallback(
     async (credentials: { token: string } | { email: string }) => {
@@ -28,7 +30,10 @@ export function OrderView({ reference, linkToken }: { reference: string; linkTok
       if (result.data && !result.error && result.data.order) {
         setOrder(result.data.order)
         setState('loaded')
-        if ('token' in credentials) rememberOrderToken(reference, credentials.token)
+        if ('token' in credentials) {
+          rememberOrderToken(reference, credentials.token)
+          setProven(true)
+        }
         return true
       }
       setMessage(result.error?.message ?? 'The order could not be found.')
@@ -121,6 +126,15 @@ export function OrderView({ reference, linkToken }: { reference: string; linkTok
                 {item.variantLabel ? `${item.variantLabel} · ` : ''}SKU {item.sku} · QTY {item.quantity} ·{' '}
                 {formatMoney(item.unitPrice)} EACH
               </span>
+              {proven && !order.isTest && item.productSlug && ['shipped', 'delivered'].includes(order.status) && (
+                <Link
+                  href={`/parts/${item.productSlug}?order=${encodeURIComponent(order.reference)}#reviews`}
+                  prefetch={false}
+                  className="k-small k-store-inline-link"
+                >
+                  WRITE A VERIFIED REVIEW
+                </Link>
+              )}
             </span>
             <span className="k-store-line-total">{formatMoney(item.lineTotal)}</span>
           </li>

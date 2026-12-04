@@ -5,12 +5,13 @@ import { StoreSection, StoreUnavailable } from '@/components/store/StoreChrome'
 import { STORE_NAME, storePageMetadata } from '@/lib/seo/store'
 import { getStorePages } from '@/lib/store/client'
 import { loadStorePage } from '@/lib/store/page'
+import { STORE_TITLE } from '@/lib/store/brand'
 
 export async function generateMetadata(): Promise<Metadata> {
   const { settings } = await loadStorePage()
   return storePageMetadata(settings, {
-    title: `Store policies - ${STORE_NAME}`,
-    description: `Terms of sale, shipping, returns and privacy for ${STORE_NAME}.`,
+    title: `Store policies`,
+    description: `Terms of sale, shipping, returns and privacy for ${STORE_TITLE}.`,
     path: '/policies',
   })
 }

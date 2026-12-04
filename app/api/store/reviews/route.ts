@@ -40,6 +40,8 @@ export async function POST(request: Request) {
       authorName,
       email,
       orderReference: text(body.orderReference, 40),
+      // Proof that the reviewer holds that order. Opaque here; checked by the backend.
+      orderToken: text(body.orderToken, 200),
       photos: uploadedImages(body.photos, 3),
       ...spamFields(body),
     },

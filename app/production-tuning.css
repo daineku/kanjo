@@ -464,7 +464,15 @@
   --k-surface-panel: #f7f7f5;
   --k-text-primary: #09090b;
   --k-text-secondary: rgb(9 9 11 / 0.66);
-  --k-text-tertiary: rgb(9 9 11 / 0.46);
+  /* Contrast on white (WCAG 2.1 AA, 4.5:1). The accent red and the tertiary
+     grey were both chosen against the black ground, and on white they measured
+     3.81:1 and 3.27:1 for 13px labels. On this surface only:
+       - the accent is the same hue one step deeper (5.27:1 on white, 4.71:1 on
+         the red-tint panel), which also brings white-on-red fills to 5.27:1;
+       - tertiary text goes from 46% to 58% ink (5.0:1).
+     The hero and every dark surface keep the original values. */
+  --k-accent: #c93232;
+  --k-text-tertiary: rgb(9 9 11 / 0.58);
   --k-text-disabled: rgb(9 9 11 / 0.28);
   --k-divider: rgb(9 9 11 / 0.14);
   --k-accent-tint: rgb(232 74 74 / 0.09);

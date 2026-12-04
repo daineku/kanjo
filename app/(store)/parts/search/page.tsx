@@ -5,6 +5,7 @@ import { Breadcrumbs, SampleCatalogNotice, StoreSection, StoreUnavailable } from
 import { STORE_NAME, storePageMetadata } from '@/lib/seo/store'
 import { parseCatalogQuery, runCatalogQuery } from '@/lib/store/filter'
 import { loadStorePage, type SearchParams } from '@/lib/store/page'
+import { STORE_TITLE } from '@/lib/store/brand'
 
 /**
  * /parts/search — every product, every filter. Always `noindex, follow`: a
@@ -15,8 +16,8 @@ import { loadStorePage, type SearchParams } from '@/lib/store/page'
 export async function generateMetadata(): Promise<Metadata> {
   const { settings } = await loadStorePage()
   return storePageMetadata(settings, {
-    title: `Search parts - ${STORE_NAME}`,
-    description: `Search ${STORE_NAME} by part, brand, SKU or vehicle.`,
+    title: `Search parts`,
+    description: `Search ${STORE_TITLE} by part, brand, SKU or vehicle.`,
     path: '/parts/search',
     noIndex: true,
   })
@@ -42,7 +43,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Searc
         />
       </div>
       {catalog.settings.sampleCatalog && <SampleCatalogNotice />}
-      <StoreSection id="search" level={1} eyebrow="THE KANJO PARTS" heading={query.q ? `RESULTS FOR "${query.q.toUpperCase()}"` : 'ALL PARTS'}>
+      <StoreSection id="search" level={1} eyebrow={STORE_NAME} heading={query.q ? `RESULTS FOR "${query.q.toUpperCase()}"` : 'ALL PARTS'}>
         <CatalogListing action="/parts/search" catalog={catalog} query={query} result={result} />
       </StoreSection>
     </>

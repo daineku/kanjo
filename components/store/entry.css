@@ -1,4 +1,4 @@
-/* THE KANJO PARTS — the only store styles loaded outside the store's own
+/* The parts store — the only store styles loaded outside the store's own
    routes: the header cart link and the homepage promo. Imported by those two
    components, so a deployment with the store switched off renders neither and
    the rules are inert. */

@@ -1,5 +1,5 @@
 /* ============================================================================
-   THE KANJO PARTS — store styles
+   The parts store — store styles
    ----------------------------------------------------------------------------
    Loaded only by the store's route group (app/(store)/layout.tsx). The two
    store surfaces that appear on OTHER pages — the header cart link and the
@@ -15,6 +15,22 @@
 
 .k-store {
   padding-bottom: clamp(32px, 5vw, 80px);
+
+  /* ── Contrast (WCAG 2.1 AA, 4.5:1 for text under 24px / 19px bold) ────────
+     Two of the site's tokens were tuned for large display type and fall short
+     on the store's small text. Both are corrected HERE, for the store only, by
+     the smallest step that passes, so nothing else on the site moves:
+
+       white on the accent red   3.81:1  ->  4.64:1   (buttons, flags)
+         --k-accent #e84a4a is kept for lines, borders and red text on black,
+         where it measures 5.5:1. Only FILLS that carry white text use the
+         slightly deeper step below - the same hue, one notch down.
+
+       tertiary text on black    2.99:1  ->  5.38:1   (placeholders, notes,
+         struck-through prices). 34% white reads as decoration; these are
+         words people need. */
+  --k-accent-fill: #d63a3a;
+  --k-text-tertiary: rgb(255 255 255 / 0.5);
 }
 
 .k-store a {
@@ -131,10 +147,10 @@
   justify-content: center;
   min-height: var(--k-touch-target-min);
   padding: 0 var(--k-space-lg);
-  border: var(--k-thin-width) solid var(--k-accent);
+  border: var(--k-thin-width) solid var(--k-accent-fill, var(--k-accent));
   border-left-width: var(--k-divider-width);
   border-radius: 0;
-  background: var(--k-accent);
+  background: var(--k-accent-fill, var(--k-accent));
   color: var(--k-text-primary);
   font-family: var(--k-font-display);
   font-weight: 800;
@@ -242,6 +258,20 @@
 
 .k-store-field-error {
   color: var(--k-accent-bright);
+}
+
+.k-store-hint {
+  margin: 0;
+  color: var(--k-text-secondary);
+}
+
+.k-store-inline-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--k-touch-target-min);
+  color: var(--k-accent-bright) !important;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .k-store-fieldset {
@@ -444,7 +474,7 @@
 .k-store-sample {
   display: inline-block;
   padding: 2px var(--k-space-sm);
-  background: var(--k-accent);
+  background: var(--k-accent-fill, var(--k-accent));
   color: var(--k-text-primary);
   font-size: 12px;
 }

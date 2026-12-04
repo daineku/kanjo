@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 
 import type { SiteSettings } from '@/lib/content/types'
 import { BreadcrumbStructuredData, type Crumb } from '@/lib/seo/store'
+import { STORE_NAME } from '@/lib/store/brand'
 
 /**
  * Store page furniture: breadcrumbs, the page head, notices, and the calm
@@ -110,13 +111,13 @@ export function StoreUnavailable({ level = 1 }: { level?: 1 | 2 }) {
   return (
     <StoreSection
       level={level}
-      eyebrow="THE KANJO PARTS"
+      eyebrow={STORE_NAME}
       heading="CATALOGUE TEMPORARILY UNAVAILABLE"
       standfirst={<p>The parts catalogue could not be loaded just now. Please try again in a few minutes.</p>}
     >
       <p>
         <Link href="/" prefetch={false} className="k-link-action k-small">
-          BACK TO THE KANJO
+          BACK TO HOME
         </Link>
       </p>
     </StoreSection>

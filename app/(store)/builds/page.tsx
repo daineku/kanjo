@@ -5,6 +5,7 @@ import { Notice, StoreSection } from '@/components/store/StoreChrome'
 import { storePageMetadata } from '@/lib/seo/store'
 import { knownCountries } from '@/lib/store/countries'
 import { loadStorePage } from '@/lib/store/page'
+import { STORE_BRAND } from '@/lib/store/brand'
 
 /**
  * /builds — custom vehicle projects, by enquiry and quotation only.
@@ -32,7 +33,7 @@ export default async function BuildsPage() {
       <section className="k-store-hero" aria-labelledby="builds-title">
         <div className="k-shell">
           <p className="k-small" style={{ color: 'var(--k-accent)' }}>
-            THE KANJO CUSTOM BUILDS
+            {STORE_BRAND} CUSTOM BUILDS
           </p>
           <h1 id="builds-title" className="k-hero-title k-store-hero-title">
             BUILT IN THAILAND. DRIVEN WORLDWIDE.

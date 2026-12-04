@@ -145,3 +145,34 @@ export function revalidationTags(input: unknown): string[] {
   const unique = [...new Set(tags)].slice(0, 50)
   return unique.length > 0 ? unique : ['store-catalog']
 }
+
+/**
+ * The visitor's address, for the backend's rate limits.
+ *
+ * A rate limit keyed on a header the visitor can write is no limit at all, so
+ * the order matters:
+ *
+ *   1. `x-vercel-forwarded-for` — set by Vercel's edge, and only believed when
+ *      this process is actually running on Vercel.
+ *   2. `x-real-ip` — set by the platform or reverse proxy in front of us.
+ *   3. `x-forwarded-for`, first hop — Vercel overwrites this header; behind
+ *      any other proxy it is trustworthy only if that proxy overwrites it too.
+ *
+ * Anything that is not shaped like an address becomes `unknown`, and every
+ * `unknown` request shares one bucket on the backend.
+ */
+export function clientIpFromHeaders(
+  header: (name: string) => string | null | undefined,
+  options: { onVercel: boolean },
+): string {
+  const candidates = [
+    options.onVercel ? header('x-vercel-forwarded-for') : undefined,
+    header('x-real-ip'),
+    header('x-forwarded-for'),
+  ]
+  for (const raw of candidates) {
+    const first = raw?.split(',')[0]?.trim()
+    if (first && /^[0-9a-fA-F:.]{3,45}$/.test(first)) return first
+  }
+  return 'unknown'
+}

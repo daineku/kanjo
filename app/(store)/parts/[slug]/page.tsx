@@ -24,6 +24,7 @@ import { categoryTrail, relatedProducts } from '@/lib/store/filter'
 import { AVAILABILITY_LABEL } from '@/lib/store/labels'
 import { loadStorePage } from '@/lib/store/page'
 import type { ProductDetail } from '@/lib/store/types'
+import { STORE_BRAND, STORE_TITLE } from '@/lib/store/brand'
 
 type Props = { params: Promise<{ slug: string }> }
 
@@ -51,7 +52,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params
   const { settings } = await loadStorePage()
   const lookup = await getProduct(slug)
-  if (lookup.state !== 'found') return { title: STORE_NAME, robots: { index: false } }
+  if (lookup.state !== 'found') return { title: { absolute: STORE_TITLE }, robots: { index: false } }
   const product = lookup.product
   const title = product.seoTitle ?? [product.brand, product.name].filter(Boolean).join(' ')
   return storePageMetadata(settings, {
@@ -376,7 +377,7 @@ export default async function ProductPage({ params }: Props) {
                     )}
                     {review.adminReply && (
                       <div className="k-store-review-reply">
-                        <p className="k-small">REPLY FROM THE KANJO</p>
+                        <p className="k-small">REPLY FROM {STORE_BRAND}</p>
                         <p className="k-body">{review.adminReply.body}</p>
                       </div>
                     )}

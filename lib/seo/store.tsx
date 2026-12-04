@@ -29,7 +29,9 @@ import { JsonLd } from './structuredData'
  *   - no Product node at all for a development sample.
  */
 
-export const STORE_NAME = 'THE KANJO PARTS'
+import { STORE_NAME, STORE_TITLE } from '@/lib/store/brand'
+
+export { STORE_NAME, STORE_TITLE }
 
 export function storePageMetadata(
   settings: SiteSettings,
@@ -53,21 +55,24 @@ export function storePageMetadata(
   const images = image
     ? [{ url: image.url, width: image.width, height: image.height, alt: image.alt || undefined }]
     : undefined
+  // Store pages are titled for the STORE. `absolute` opts out of the site's
+  // title template, which names the game and is edited as content.
+  const fullTitle = title.toLowerCase().includes(STORE_TITLE.toLowerCase()) ? title : `${title} | ${STORE_TITLE}`
   return {
-    title,
+    title: { absolute: fullTitle },
     description,
     alternates: { canonical: canonical ?? path },
     openGraph: {
       type: 'website',
-      title,
+      title: fullTitle,
       description,
       url: absoluteUrl(settings, path),
-      siteName: settings.title,
+      siteName: STORE_TITLE,
       ...(images ? { images } : {}),
     },
     twitter: {
       card: images ? 'summary_large_image' : 'summary',
-      title,
+      title: fullTitle,
       description,
       ...(images ? { images: images.map((entry) => entry.url) } : {}),
     },
@@ -219,7 +224,7 @@ export function OnlineStoreStructuredData({ settings, description }: { settings:
         '@context': 'https://schema.org',
         '@type': 'OnlineStore',
         '@id': `${origin}/parts#store`,
-        name: STORE_NAME,
+        name: STORE_TITLE,
         url: `${origin}/parts`,
         description,
         isPartOf: { '@id': `${origin}/#website` },

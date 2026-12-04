@@ -15,6 +15,7 @@ import {
   runCatalogQuery,
 } from '@/lib/store/filter'
 import { loadStorePage, type SearchParams } from '@/lib/store/page'
+import { STORE_TITLE } from '@/lib/store/brand'
 
 type Props = { params: Promise<{ slug: string }>; searchParams: SearchParams }
 
@@ -32,7 +33,7 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
   const [{ slug }, raw] = await Promise.all([params, searchParams])
   const { settings, catalog } = await loadStorePage()
   const category = catalog?.categories.find((entry) => entry.slug === slug)
-  if (!catalog || !category) return { title: STORE_NAME, robots: { index: false } }
+  if (!catalog || !category) return { title: { absolute: STORE_TITLE }, robots: { index: false } }
 
   const query = parseCatalogQuery(raw, slug)
   const path = `/parts/category/${slug}`
@@ -81,7 +82,7 @@ export default async function CategoryPage({ params, searchParams }: Props) {
       <StoreSection
         id="category"
         level={1}
-        eyebrow={trail.length > 1 ? trail[trail.length - 2]!.name.toUpperCase() : 'THE KANJO PARTS'}
+        eyebrow={trail.length > 1 ? trail[trail.length - 2]!.name.toUpperCase() : STORE_NAME}
         heading={category.name.toUpperCase()}
         standfirst={category.description ? <p>{category.description}</p> : undefined}
       >

@@ -8,6 +8,7 @@ import { OnlineStoreStructuredData, STORE_NAME, storePageMetadata } from '@/lib/
 import { categoryWithDescendants, childCategories, realProducts } from '@/lib/store/filter'
 import { loadStorePage } from '@/lib/store/page'
 import type { Catalog, ProductSummary } from '@/lib/store/types'
+import { STORE_TITLE } from '@/lib/store/brand'
 
 /**
  * /parts — THE KANJO PARTS.
@@ -25,7 +26,7 @@ export const revalidate = 300
 export async function generateMetadata(): Promise<Metadata> {
   const { settings, catalog } = await loadStorePage()
   return storePageMetadata(settings, {
-    title: `${STORE_NAME} - Rare JDM and Honda Parts`,
+    title: `${STORE_TITLE} - Rare JDM and Honda Parts`,
     description: DESCRIPTION,
     path: '/parts',
     // A store with no real products yet (or only development samples) is not

@@ -5,6 +5,7 @@ import { realProducts } from '@/lib/store/filter'
 import { storeEnabled } from '@/lib/store/server'
 
 import './entry.css'
+import { STORE_NAME } from '@/lib/store/brand'
 
 /**
  * The homepage's one line about the store.
@@ -30,7 +31,7 @@ export async function PartsPromo() {
         <div className="k-store-promo-inner">
           <div>
             <p className="k-small" style={{ color: 'var(--k-accent)' }}>
-              THE KANJO PARTS
+              {STORE_NAME}
             </p>
             <h2 id="parts-promo-heading" className="k-store-h2">
               RARE JDM PARTS. CUSTOM COMPONENTS.

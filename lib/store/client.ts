@@ -179,7 +179,7 @@ export async function storePost(path: string, payload: unknown, clientIp: string
         Authorization: `Bearer ${config.token}`,
         'Content-Type': 'application/json',
         Accept: 'application/json',
-        'x-kanjo-client-ip': clientIp,
+        'x-store-client-ip': clientIp,
       },
       body: JSON.stringify(payload),
       signal: AbortSignal.timeout(WRITE_TIMEOUT_MS),
