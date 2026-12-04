@@ -9,6 +9,11 @@
  * until a person has replaced the brackets and signed it off.
  */
 
+import { storeName } from '../commerce/config';
+
+/** The public store name at seed time. Policy pages are content: editing them later is an admin task. */
+const STORE = storeName(process.env);
+
 const NOTE =
   '> **Draft for merchant and legal review.** Bracketed items must be completed by the merchant. Nothing on this page is a commitment until it has been reviewed and signed off.\n\n';
 
@@ -18,7 +23,7 @@ export const POLICY_DRAFTS = [
     slug: 'terms-of-sale',
     body:
       NOTE +
-      '## Who you are buying from\n\nParts sold on The Kanjo Parts are sold by [MERCHANT LEGAL NAME], [REGISTERED ADDRESS, THAILAND], [COMPANY REGISTRATION NUMBER].\n\n' +
+      '## Who you are buying from\n\nParts sold on ' + STORE + ' are sold by [MERCHANT LEGAL NAME], [REGISTERED ADDRESS, THAILAND], [COMPANY REGISTRATION NUMBER].\n\n' +
       '## Orders and prices\n\nPrices are shown in [STORE CURRENCY] and include [VAT TREATMENT — TO BE CONFIRMED]. An order is accepted when payment is confirmed. Prices and availability are confirmed by our server at checkout; if anything changed while you were shopping, you are shown the new figure before you pay.\n\n' +
       '## Product descriptions and authenticity\n\nEvery product states whether it is a genuine OEM part, a genuine aftermarket part, a third-party replacement, a replica or reproduction, or a custom-made part. Used parts are described with their condition. [MERCHANT TO CONFIRM how authenticity is verified and what happens if a part is not as described.]\n\n' +
       '## Fitment\n\nCompatibility is listed per vehicle with a status: confirmed, conditional or unverified. Conditional and unverified fitment may need modification or professional installation. [MERCHANT TO STATE liability position for fitment.]\n\n' +
@@ -68,7 +73,7 @@ export const POLICY_DRAFTS = [
     slug: 'contact',
     body:
       NOTE +
-      '## The Kanjo Parts\n\nOperated by [MERCHANT LEGAL NAME], [ADDRESS], Thailand.\n\nEmail: [SUPPORT EMAIL]\n\nFor an order, include your order reference (it starts with KJ-).\n\n' +
+      '## ' + STORE + '\n\nOperated by [MERCHANT LEGAL NAME], [ADDRESS], Thailand.\n\nEmail: [SUPPORT EMAIL]\n\nFor an order, include your order reference (it starts with KJ-).\n\n' +
       '[EU RESPONSIBLE PERSON under the General Product Safety Regulation, if selling consumer products into the EU: NAME, ADDRESS, EMAIL.]\n',
   },
 ];

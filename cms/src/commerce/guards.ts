@@ -8,7 +8,7 @@ import { ensureInventoryItems, getStock, recordAdjustment } from './inventory';
 import { addEvent, ORDER_STATUSES, transitionProblem, type OrderStatus } from './orders';
 import { requestRevalidation } from './revalidate';
 import { processRefundRequest } from './refunds';
-import { hasQualifyingOrder } from './reviews';
+import { linkedOrder } from './reviews';
 import { CommerceError } from './util';
 import { productPublishProblems } from './validation';
 
@@ -43,6 +43,7 @@ const LEDGERS = new Set([
   'api::order-event.order-event',
   'api::inventory-movement.inventory-movement',
   'api::audit-log.audit-log',
+  'api::email-log.email-log',
   'api::tiktok-sync-job.tiktok-sync-job',
 ]);
 
@@ -194,10 +195,16 @@ export function registerGuards(strapi: Core.Strapi) {
         delete data.email;
         delete data.productDocumentId;
         delete data.ipHash;
+        // The link to an order is established by the reviewer proving they
+        // hold it (./reviews.ts). It is never typed in here.
+        delete data.orderReference;
         if (data.verifiedPurchase === true && !current.verifiedPurchase) {
-          const ref = await hasQualifyingOrder(strapi, current.email, current.productDocumentId, data.orderReference ?? current.orderReference);
-          if (!ref) refuse('"Verified purchase" can only be set when a shipped or delivered order for this product exists for the reviewer\'s email.');
-          data.orderReference = ref;
+          const found = await linkedOrder(strapi, current.orderReference, current.productDocumentId);
+          if (!current.orderReference || !found) {
+            refuse('"Verified purchase" cannot be set by hand. The reviewer has to submit the review from their order (order reference plus the link from their order email).');
+          } else if (!found.link.shipped) {
+            refuse('"Verified purchase" can be set once the linked order is shipped or delivered.');
+          }
         }
         if (data.adminReply !== undefined && data.adminReply !== current.adminReply) data.adminRepliedAt = new Date().toISOString();
       }
@@ -350,6 +357,10 @@ async function guardOrderUpdate(strapi: Core.Strapi, context: any, next: () => P
   }
   if (to === 'shipped' && from !== 'shipped' && current.channel === 'tiktok_shop') {
     await enqueue(strapi, 'fulfillment_update', current.reference);
+  }
+  if (to === 'shipped' && from !== 'shipped') {
+    const { notifyShipped } = await import('../email');
+    await notifyShipped(strapi, current.reference);
   }
   return result;
 }

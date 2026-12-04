@@ -1,7 +1,7 @@
 # Supplier import template
 
 `supplier-import-template.csv` is the format the **Imports** screen in the CMS
-admin (THE KANJO OPS → Imports) accepts. Save as **CSV, comma-delimited, UTF-8**.
+admin (STORE OPS → Imports) accepts. Save as **CSV, comma-delimited, UTF-8**.
 The two `SAMPLE-` rows are examples: delete them before importing real data.
 
 Only import data you are entitled to use: a supplier's own export, a price list

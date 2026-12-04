@@ -13,7 +13,7 @@ export default {
     app.addMenuLink({
       to: `/plugins/${PLUGIN_ID}`,
       icon: ChartPie,
-      intlLabel: { id: `${PLUGIN_ID}.plugin.name`, defaultMessage: 'Kanjo Ops' },
+      intlLabel: { id: `${PLUGIN_ID}.plugin.name`, defaultMessage: 'Store Ops' },
       Component: () => import('./pages/App'),
       permissions: [
         { action: 'plugin::kanjo-ops.analytics.read', subject: null },
@@ -21,7 +21,7 @@ export default {
         { action: 'plugin::kanjo-ops.tiktok.manage', subject: null },
       ],
     });
-    app.registerPlugin({ id: PLUGIN_ID, name: 'Kanjo Ops' });
+    app.registerPlugin({ id: PLUGIN_ID, name: 'Store Ops' });
   },
 
   bootstrap() {},

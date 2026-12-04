@@ -9,6 +9,8 @@
 
 export type CheckoutSessionInput = {
   reference: string;
+  /** The public store name, for the payment description. */
+  storeName: string;
   email: string;
   currency: string;
   lines: { name: string; sku: string; quantity: number; unitAmountMinor: number }[];

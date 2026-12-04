@@ -5,7 +5,7 @@ import { audit } from './audit';
 import { loadCatalogIndex, unitIndex } from './catalog';
 import { addStock, getStock, sellUnreserved } from './inventory';
 import { fromMinor, isCurrency, toMinor, type Currency } from './money';
-import { cleanCountry, cleanEmail, cleanString, safeEqual, sha256, CommerceError, newOrderReference } from './util';
+import { cleanCountry, cleanEmail, cleanString, safeEqual, CommerceError, newOrderReference, provesOrderOwnership } from './util';
 
 /**
  * Orders: the state machine, the history, and the customer's view.
@@ -239,7 +239,7 @@ export async function lookupOrder(strapi: Core.Strapi, input: { reference?: unkn
 
   const token = cleanString(input.token, 200);
   const email = cleanEmail(input.email);
-  const byToken = Boolean(token && order.accessTokenHash && safeEqual(sha256(token), order.accessTokenHash));
+  const byToken = provesOrderOwnership(order, token);
   const byEmail = Boolean(email && order.email && safeEqual(email, String(order.email).toLowerCase()));
   if (!byToken && !byEmail) throw notFound;
 

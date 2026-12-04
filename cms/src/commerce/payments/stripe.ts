@@ -41,7 +41,8 @@ export function createStripeProvider(options: {
   const stripe = new Stripe(options.secretKey, {
     maxNetworkRetries: 2,
     timeout: 20_000,
-    appInfo: { name: 'thekanjo-parts' },
+    // Identifies this integration to Stripe; not customer-facing, not a brand.
+    appInfo: { name: 'storefront-commerce' },
   });
 
   return {
@@ -77,13 +78,14 @@ export function createStripeProvider(options: {
           expires_at: input.expiresAt,
           metadata: { order_reference: input.reference },
           payment_intent_data: {
-            description: `The Kanjo Parts order ${input.reference}`,
+            // Shown in the merchant's dashboard and on some receipts.
+            description: `${input.storeName} order ${input.reference}`,
             metadata: { order_reference: input.reference },
           },
         } as any,
         // A retried request for the same order returns the same session
         // instead of opening a second one.
-        { idempotencyKey: `kanjo_checkout_${input.reference}` },
+        { idempotencyKey: `order_checkout_${input.reference}` },
       );
       if (!session.url) throw new Error('Stripe returned a Checkout Session without a URL.');
       return { sessionId: session.id, url: session.url };
@@ -107,7 +109,7 @@ export function createStripeProvider(options: {
             payment_intent: input.paymentIntentId,
             amount: input.amountMinor,
             ...(REFUND_REASONS.has(input.reason) ? { reason: input.reason as any } : {}),
-            metadata: { order_reference: input.orderReference, kanjo_reason: input.reason },
+            metadata: { order_reference: input.orderReference, refund_reason: input.reason },
           },
           { idempotencyKey: input.idempotencyKey },
         );

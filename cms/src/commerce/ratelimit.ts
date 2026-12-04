@@ -18,6 +18,9 @@ export const LIMITS: Record<string, { max: number; windowMs: number }> = {
   quote: { max: 120, windowMs: 60_000 },
   checkout: { max: 10, windowMs: 10 * 60_000 },
   lookup: { max: 20, windowMs: 10 * 60_000 },
+  // Per ORDER, whatever address asks: guessing the email behind one reference
+  // from many addresses is still capped.
+  'lookup-order': { max: 10, windowMs: 15 * 60_000 },
   review: { max: 5, windowMs: 60 * 60_000 },
   report: { max: 10, windowMs: 60 * 60_000 },
   sourcing: { max: 5, windowMs: 60 * 60_000 },

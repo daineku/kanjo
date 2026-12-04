@@ -18,7 +18,7 @@ withStrapi(async (strapi) => {
     console.log(`removed ${await samples.removeSamples(strapi)} sample product(s)`);
   } else {
     console.log(`created ${await samples.seedSamples(strapi)} sample product(s) (isSample=true)`);
-    console.log('Serve them with KANJO_ALLOW_SAMPLE_CATALOG=true. They are never indexed or sellable.');
+    console.log('Serve them with STORE_ALLOW_SAMPLE_CATALOG=true (ignored in production). They are never indexed or sellable.');
   }
 })
   .then(() => process.exit(0))

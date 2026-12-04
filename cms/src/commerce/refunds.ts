@@ -5,6 +5,7 @@ import { audit } from './audit';
 import { addStock } from './inventory';
 import { fromMinor, toMinor } from './money';
 import { addEvent, findOrderByReference, ORDER_UID } from './orders';
+import { alertAdmins, notifyRefunded } from '../email';
 import { paymentProvider, type PaymentEvent } from './payments';
 import { CommerceError } from './util';
 
@@ -62,7 +63,7 @@ export async function processRefundRequest(
       amountMinor,
       reason: data.reason ?? 'requested_by_customer',
       orderReference: order.reference,
-      idempotencyKey: `kanjo_refund_${order.reference}_${refundedMinor}_${amountMinor}`,
+      idempotencyKey: `order_refund_${order.reference}_${refundedMinor}_${amountMinor}`,
     });
     providerRefundId = result.refundId || undefined;
     status = result.status === 'succeeded' ? 'succeeded' : result.status === 'pending' ? 'processing' : 'failed';
@@ -73,10 +74,15 @@ export async function processRefundRequest(
     failureMessage = undefined;
   }
 
+  const refundKey = providerRefundId ?? `${refundedMinor}-${amountMinor}`;
   if (status !== 'failed') {
     await applyRefundToOrder(strapi, order, amountMinor, Boolean(data.restock), data.note);
+    // Only once the money has actually moved. A refund still "processing" is
+    // confirmed to the customer when the processor reports it succeeded.
+    if (status === 'succeeded') await notifyRefunded(strapi, order.reference, { amount: fromMinor(amountMinor), refundKey });
   } else {
     await addEvent(strapi, order, { kind: 'refund', message: `Refund of ${fromMinor(amountMinor)} ${order.currency} FAILED: ${failureMessage ?? 'unknown error'}` });
+    await alertAdmins(strapi, { kind: 'refund.failed', orderReference: order.reference, message: `A refund of ${fromMinor(amountMinor)} ${order.currency} was refused by the payment processor: ${failureMessage ?? 'unknown error'}. No money moved.`, eventKey: `${order.reference}:${refundKey}` });
   }
 
   await audit(strapi, {
@@ -158,24 +164,41 @@ export async function syncRefundFromProvider(strapi: Core.Strapi, event: Payment
         // The money did not move after all: take it back off the order.
         await addEvent(strapi, order, { kind: 'refund', message: `Refund ${refund.id} FAILED at the processor after being recorded. Review the order.` });
         await audit(strapi, { action: 'refund.failed_after_record', subjectType: 'order', subjectId: order.reference });
+        await alertAdmins(strapi, { kind: 'refund.failed', orderReference: order.reference, message: `Refund ${refund.id} failed at the processor AFTER it was recorded on the order. The customer has not been refunded; review the order.`, eventKey: `${event.id}` });
       }
+      if (status === 'succeeded') await notifyRefunded(strapi, order.reference, { amount: existing.amount, refundKey: refund.id });
     }
     return `refund ${status}`;
   }
 
   if (status === 'failed') return 'ignored: failed refund not created here';
-  await applyRefundToOrder(strapi, order, refund.amountMinor, false, 'Refund made in the processor dashboard');
-  await strapi.documents(REFUND_UID as any).create({
-    data: {
-      order: { connect: [order.documentId] },
-      amount: fromMinor(refund.amountMinor),
-      reason: 'other',
-      note: 'Created from a processor webhook (refund made outside the admin).',
-      status,
-      providerRefundId: refund.id,
-      requestedBy: 'system:processor',
-    } as any,
-  });
+
+  // The refund ROW is the claim. It is inserted first, inside the same
+  // transaction that changes the order, and `provider_refund_id` is unique in
+  // the database: two different events describing the same refund (Stripe
+  // sends `refund.created` and `charge.refunded` for one refund) can arrive
+  // together, and only one of them may take money off the order.
+  try {
+    await strapi.db.transaction(async () => {
+      await strapi.documents(REFUND_UID as any).create({
+        data: {
+          order: { connect: [order.documentId] },
+          amount: fromMinor(refund.amountMinor),
+          reason: 'other',
+          note: 'Created from a processor webhook (refund made outside the admin).',
+          status,
+          providerRefundId: refund.id,
+          requestedBy: 'system:processor',
+        } as any,
+      });
+      await applyRefundToOrder(strapi, order, refund.amountMinor, false, 'Refund made in the processor dashboard');
+    });
+  } catch (error) {
+    const again: any = await strapi.documents(REFUND_UID as any).findFirst({ filters: { providerRefundId: refund.id } } as any);
+    if (again) return 'refund already recorded';
+    throw error;
+  }
+  if (status === 'succeeded') await notifyRefunded(strapi, order.reference, { amount: fromMinor(refund.amountMinor), refundKey: refund.id });
   return 'external refund recorded';
 }
 

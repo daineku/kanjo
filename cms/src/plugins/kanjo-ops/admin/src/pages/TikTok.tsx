@@ -44,6 +44,8 @@ type Overview = {
   checklist: { id: string; title: string; detail: string; confidence: 'verified' | 'snippet' | 'unverified'; source?: string; action: string }[];
   callbackPath: string;
   webhookPath: string;
+  callbackUrl?: string | null;
+  webhookUrl?: string | null;
 };
 
 type Listing = {
@@ -156,8 +158,8 @@ export default function TikTokPage() {
             {c.lastError && <Notice tone="warning" title="Last error">{c.lastError}</Notice>}
             <Box>
               <Typography variant="sigma" textColor="neutral600">Register these in Partner Center</Typography>
-              <Typography tag="p" variant="pi">Redirect URL: {origin}{overview.data.callbackPath}</Typography>
-              <Typography tag="p" variant="pi">Webhook URL: {origin}{overview.data.webhookPath}</Typography>
+              <Typography tag="p" variant="pi">Redirect URL: {overview.data.callbackUrl ?? `${origin}${overview.data.callbackPath}`}</Typography>
+              <Typography tag="p" variant="pi">Webhook URL: {overview.data.webhookUrl ?? `${origin}${overview.data.webhookPath}`}</Typography>
             </Box>
             {overview.data.authorizeUrl && (
               <Box>
@@ -227,7 +229,7 @@ export default function TikTokPage() {
       <Panel title="Manual export" subtitle="For use without API access: one row per SKU with the data to copy into the CURRENT bulk-upload template downloaded from TikTok Seller Center (the template is per category and changes; this file is not that template). The blockers column says why a row should not be listed yet.">
         <Button variant="secondary" disabled={busy} onClick={() => act(async () => {
           const data = (await get(`${API}/tiktok/export`)).data as { csv: string; rows: number };
-          downloadText(`kanjo-tiktok-export-${new Date().toISOString().slice(0, 10)}.csv`, data.csv);
+          downloadText(`tiktok-export-${new Date().toISOString().slice(0, 10)}.csv`, data.csv);
           return `Exported ${data.rows} SKU row(s).`;
         })}>
           Download CSV

@@ -24,15 +24,22 @@ type Ctx = any;
 const UNPARSED = Symbol.for('unparsedBody');
 const MIN_FORM_MS = 2500;
 
+const IP = /^[0-9a-fA-F:.]{3,45}$/;
+
 function clientIp(ctx: Ctx): string {
-  // Set by the website's server from the visitor's request. The CMS is not
-  // reachable by browsers, so this header comes from a trusted caller.
-  const forwarded = String(ctx.request.header['x-kanjo-client-ip'] ?? '').trim();
-  return forwarded || ctx.request.ip || 'unknown';
+  // The visitor's address, as reported by the website's server. This header
+  // is only ever read on routes behind the storefront token, so it comes from
+  // the one trusted caller; the unauthenticated webhook route never uses it.
+  // Anything that is not shaped like an address is discarded, and requests
+  // with no usable address share ONE bucket rather than escaping the limit.
+  const forwarded = String(ctx.request.header['x-store-client-ip'] ?? ctx.request.header['x-kanjo-client-ip'] ?? '').trim();
+  if (IP.test(forwarded)) return forwarded;
+  const direct = String(ctx.request.ip ?? '');
+  return IP.test(direct) ? direct : 'unknown';
 }
 
-function limit(ctx: Ctx, action: string) {
-  const result = hit(action, clientIp(ctx));
+function limit(ctx: Ctx, action: string, key: string = clientIp(ctx)) {
+  const result = hit(action, key);
   if (!result.allowed) {
     ctx.set('Retry-After', String(result.retryAfterSeconds));
     throw new CommerceError('rate_limited', 'Too many requests. Please wait a moment and try again.', 429);
@@ -149,7 +156,12 @@ export default {
   async lookup(ctx: Ctx) {
     await respond(ctx, async () => {
       limit(ctx, 'lookup');
-      return { order: await lookupOrder(strapi, ctx.request.body ?? {}) };
+      const body = ctx.request.body ?? {};
+      const reference = String(body.reference ?? '').trim().toUpperCase().slice(0, 40);
+      // A valid token is proof, not a guess: only email attempts are counted
+      // against the order.
+      if (reference && !body.token) limit(ctx, 'lookup-order', reference);
+      return { order: await lookupOrder(strapi, body) };
     });
   },
 
@@ -229,5 +241,18 @@ export default {
       ctx.status = 500;
       ctx.body = { received: false };
     }
+  },
+
+  /**
+   * The brand-neutral TikTok endpoints (routes/integrations.ts). The handlers
+   * live with the rest of the TikTok admin code in the ops plugin; these two
+   * only give them a stable public address.
+   */
+  async tiktokWebhook(ctx: Ctx) {
+    return (strapi.plugin('kanjo-ops').controller('ops') as any).tiktokWebhook(ctx);
+  },
+
+  async tiktokCallback(ctx: Ctx) {
+    return (strapi.plugin('kanjo-ops').controller('ops') as any).tiktokCallback(ctx);
   },
 };

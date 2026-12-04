@@ -2,7 +2,7 @@
   "name": "thekanjo-cms",
   "version": "0.1.0",
   "private": true,
-  "description": "The Kanjo Parts — Strapi 5 CMS and commerce backend",
+  "description": "LAPFIRE Parts — Strapi 5 CMS and commerce backend",
   "scripts": {
     "build": "strapi build",
     "console": "strapi console",
@@ -14,7 +14,8 @@
     "upgrade:dry": "npx @strapi/upgrade latest --dry",
     "seed:samples": "node scripts/seed-samples.js",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "tsc -p tsconfig.json && node --test --test-concurrency=1 tests/units.test.js tests/analytics.test.js tests/importer.test.js tests/tiktok.test.js tests/commerce.e2e.test.js",
+    "test": "tsc -p tsconfig.json && node --test --test-concurrency=1 tests/units.test.js tests/hardening.test.js tests/analytics.test.js tests/importer.test.js tests/tiktok.test.js tests/commerce.e2e.test.js",
+    "test:postgres": "tsc -p tsconfig.json && node scripts/require-test-database.js && node --test --test-concurrency=1 tests/commerce.e2e.test.js",
     "check": "npm run typecheck && npm test && npm run build"
   },
   "dependencies": {

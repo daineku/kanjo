@@ -31,7 +31,7 @@ export function isProduction(env: Env): boolean {
  *     order would ever be marked paid, so taking payment would be taking money
  *     for orders nobody is told about.
  *   - A TEST key on a production process is refused unless
- *     KANJO_ALLOW_TEST_PAYMENTS=true (a staging deployment). Otherwise a real
+ *     STORE_ALLOW_TEST_PAYMENTS=true (a staging deployment). Otherwise a real
  *     customer could "complete" a checkout that moved no money.
  *   - The mock provider cannot be selected in production at all.
  */
@@ -57,10 +57,10 @@ export function paymentModeFromEnv(env: Env): PaymentMode {
   }
 
   const testMode = /^(sk|rk)_test_/.test(secretKey);
-  if (testMode && isProduction(env) && !truthy(env.KANJO_ALLOW_TEST_PAYMENTS)) {
+  if (testMode && isProduction(env) && !truthy(env.STORE_ALLOW_TEST_PAYMENTS ?? env.KANJO_ALLOW_TEST_PAYMENTS)) {
     return {
       kind: 'disabled',
-      reason: 'A Stripe TEST key is configured on a production process. Set a live key, or KANJO_ALLOW_TEST_PAYMENTS=true on a staging deployment.',
+      reason: 'A Stripe TEST key is configured on a production process. Set a live key, or STORE_ALLOW_TEST_PAYMENTS=true on a staging deployment.',
     };
   }
   return { kind: 'stripe', testMode, secretKey, webhookSecret };
@@ -73,7 +73,54 @@ export function paymentModeFromEnv(env: Env): PaymentMode {
  * mistyped variable. The mock payment provider is gated the same way.
  */
 export function allowSampleCatalog(env: Env): boolean {
-  return truthy(env.KANJO_ALLOW_SAMPLE_CATALOG) && !isProduction(env);
+  return truthy(env.STORE_ALLOW_SAMPLE_CATALOG ?? env.KANJO_ALLOW_SAMPLE_CATALOG) && !isProduction(env);
+}
+
+/**
+ * The website's origin — the only place a checkout may send a customer back to.
+ *
+ * Returns undefined for anything that is not a bare https origin (http is
+ * accepted for localhost, outside production only). There is deliberately no
+ * permissive fallback: with no origin, checkout is closed (see
+ * `checkoutConfigIssue`), because a return URL nobody pinned is an open
+ * redirect carrying an order reference.
+ */
+export function storefrontOrigin(env: Env): string | undefined {
+  const raw = (env.STOREFRONT_ORIGIN ?? '').trim().replace(/\/+$/, '');
+  if (!raw) return undefined;
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    return undefined;
+  }
+  if (url.origin !== raw || url.username || url.password) return undefined;
+  if (url.protocol === 'https:') return url.origin;
+  const local = ['localhost', '127.0.0.1'].includes(url.hostname);
+  if (url.protocol === 'http:' && local && !isProduction(env)) return url.origin;
+  return undefined;
+}
+
+/**
+ * Why checkout cannot open on this process, or undefined when it can.
+ * Independent of the owner's "Checkout enabled" switch: this is configuration
+ * that must be right BEFORE that switch means anything.
+ */
+export function checkoutConfigIssue(env: Env): string | undefined {
+  const mode = paymentModeFromEnv(env);
+  if (mode.kind === 'disabled') return mode.reason;
+  if (!storefrontOrigin(env)) {
+    return 'STOREFRONT_ORIGIN is missing or is not a bare https origin; checkout return URLs cannot be validated.';
+  }
+  return undefined;
+}
+
+/**
+ * Public naming. The store launches as LAPFIRE Parts; nothing customer-facing
+ * in this process hardcodes a brand, so a rename is an environment change.
+ */
+export function storeName(env: Env): string {
+  return (env.STORE_NAME ?? '').trim().slice(0, 60) || 'LAPFIRE Parts';
 }
 
 export function storefrontToken(env: Env): string | undefined {

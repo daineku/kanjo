@@ -50,8 +50,8 @@ const SAMPLES: Sample[] = [
 ];
 
 const DESCRIPTION =
-  'This is a DEVELOPMENT SAMPLE created to test The Kanjo Parts storefront. It is not a real product, it is not for sale, and its price, stock, fitment and photos are invented for testing. ' +
-  'Sample products are only served when the CMS is started with KANJO_ALLOW_SAMPLE_CATALOG=true and are never indexed.';
+  'This is a DEVELOPMENT SAMPLE created to test the storefront. It is not a real product, it is not for sale, and its price, stock, fitment and photos are invented for testing. ' +
+  'Sample products are only served when the CMS is started with STORE_ALLOW_SAMPLE_CATALOG=true outside production and are never indexed.';
 
 export async function seedSamples(strapi: Core.Strapi): Promise<number> {
   return runAsSystem('seed-samples', async () => {

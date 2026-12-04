@@ -100,3 +100,32 @@ export function readShippingProviderMap(env: Env = process.env): Record<string, 
     return {};
   }
 }
+
+/** Registered with TikTok Partner Center. Brand-neutral on purpose. */
+export const TIKTOK_CALLBACK_PATH = '/api/integrations/tiktok/oauth/callback';
+export const TIKTOK_WEBHOOK_PATH = '/api/integrations/tiktok/webhook';
+
+/**
+ * The full URLs to register, or nulls when this process does not know its own
+ * public https address.
+ *
+ * TIKTOK_CALLBACK_BASE_URL wins, for a CMS reached by TikTok through a
+ * different hostname than its admin; otherwise PUBLIC_URL. Nothing is derived
+ * from a request, and no hostname is written in the code — moving the CMS to
+ * another domain is an environment change (followed by re-registering the two
+ * URLs with TikTok, which is unavoidable).
+ */
+export function tikTokPublicUrls(env: Env = process.env): { callbackUrl: string | null; webhookUrl: string | null } {
+  const raw = clean(env.TIKTOK_CALLBACK_BASE_URL) || clean(env.PUBLIC_URL);
+  let origin: string | null = null;
+  try {
+    const url = new URL(raw);
+    if (url.protocol === 'https:' && !url.username && !url.password) origin = `${url.origin}${url.pathname.replace(/\/+$/, '')}`;
+  } catch {
+    origin = null;
+  }
+  return {
+    callbackUrl: origin ? `${origin}${TIKTOK_CALLBACK_PATH}` : null,
+    webhookUrl: origin ? `${origin}${TIKTOK_WEBHOOK_PATH}` : null,
+  };
+}

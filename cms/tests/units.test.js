@@ -23,7 +23,8 @@ describe('sample catalogue gate', () => {
   const { allowSampleCatalog } = lib('commerce/config');
   it('is off by default', () => assert.equal(allowSampleCatalog({}), false));
   it('is on in development when asked for', () => {
-    assert.equal(allowSampleCatalog({ KANJO_ALLOW_SAMPLE_CATALOG: 'true' }), true);
+    assert.equal(allowSampleCatalog({ STORE_ALLOW_SAMPLE_CATALOG: 'true' }), true);
+    assert.equal(allowSampleCatalog({ KANJO_ALLOW_SAMPLE_CATALOG: 'true' }), true, 'the old name is still read');
   });
   it('cannot be switched on in production', () => {
     assert.equal(allowSampleCatalog({ NODE_ENV: 'production', KANJO_ALLOW_SAMPLE_CATALOG: 'true' }), false);

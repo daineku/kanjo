@@ -1,6 +1,6 @@
 import type { Core } from '@strapi/strapi';
 
-import { allowSampleCatalog, env, paymentModeFromEnv, publicOrigin } from './config';
+import { allowSampleCatalog, checkoutConfigIssue, env, paymentModeFromEnv, publicOrigin } from './config';
 import { getAllStock, sellable, type StockRow } from './inventory';
 import { isCurrency, toMinor, type Currency, type Money } from './money';
 import { countryList, splitList } from './util';
@@ -526,7 +526,10 @@ export async function loadRatings(strapi: Core.Strapi): Promise<RatingIndex> {
 /** The storefront's `checkoutEnabled`: the owner's switch AND working credentials. */
 export function checkoutState(settings: StoreSettings) {
   const mode = paymentModeFromEnv(env());
-  const enabled = settings.checkoutSwitch && mode.kind !== 'disabled';
+  // Credentials AND a pinned storefront origin: a process that could not
+  // validate return URLs shows the store as browse-only rather than offering a
+  // checkout button that would be refused.
+  const enabled = settings.checkoutSwitch && checkoutConfigIssue(env()) === undefined;
   return {
     enabled,
     testMode: mode.kind !== 'disabled' && mode.testMode,

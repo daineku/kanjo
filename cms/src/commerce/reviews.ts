@@ -3,7 +3,7 @@ import type { Core } from '@strapi/strapi';
 import { loadCatalogIndex, loadSettings } from './catalog';
 import { env, publicOrigin } from './config';
 import { decodeImage, storeImages } from './uploads';
-import { cleanEmail, cleanString, CommerceError, hashIp } from './util';
+import { cleanEmail, cleanString, CommerceError, hashIp, provesOrderOwnership } from './util';
 
 /**
  * Product reviews: genuine, moderated, and honestly labelled.
@@ -14,14 +14,27 @@ import { cleanEmail, cleanString, CommerceError, hashIp } from './util';
  * the storefront, counted in the rating, or emitted in structured data. There
  * is no seed data for this content type and there never will be.
  *
- * ── "VERIFIED PURCHASE" IS A DATABASE FACT ──────────────────────────────────
+ * ── "VERIFIED PURCHASE" NEEDS PROOF OF THE ORDER, NOT AN EMAIL ADDRESS ─────
  *
- * The flag is set at submission ONLY when an order exists with the same email,
- * a line for this exact product, and a status at or past `shipped` (the
- * customer has had the chance to receive it). The reviewer may give the order
- * reference to make the match exact; without it, any qualifying order by that
- * email counts. An operator cannot tick the flag on — the guard re-derives it
- * on every admin edit (./guards.ts).
+ * Anyone can type somebody else's email address into a form, so an email is
+ * never evidence of a purchase. The label is tied to an ORDER, and the
+ * reviewer has to prove they hold that order:
+ *
+ *   - the order reference, AND
+ *   - an order token: the one issued to the buyer's browser at checkout, or
+ *     the one in the links of the order emails (./util.ts `orderLinkToken`).
+ *
+ * With both, and a line for this exact product on a non-test order, the review
+ * is LINKED to the order (`orderReference` is stored). It is labelled verified
+ * once that order is shipped or delivered. Without proof the review is still
+ * accepted — as an ordinary, unlabelled review.
+ *
+ * `orderReference` on a review is therefore written by this module only. An
+ * operator cannot set or change it, and cannot tick "verified" on a review
+ * that was never linked (./guards.ts).
+ *
+ * One linked review per order per product: an order cannot be reused to
+ * verify a second review of the same item.
  *
  * ── ONE REVIEW PER PERSON PER PRODUCT ───────────────────────────────────────
  *
@@ -34,21 +47,35 @@ const REVIEW_UID = 'api::review.review';
 const REPORT_UID = 'api::review-report.review-report';
 const QUALIFYING = ['shipped', 'delivered'];
 
-export async function hasQualifyingOrder(
-  strapi: Core.Strapi,
-  email: string,
-  productDocumentId: string,
-  orderReference?: string,
-): Promise<string | undefined> {
-  const filters: any = { email, status: { $in: QUALIFYING }, isTest: { $ne: true } };
-  if (orderReference) filters.reference = orderReference;
-  const orders: any[] = await strapi.documents('api::order.order' as any).findMany({
-    filters,
+export type OrderLink = { reference: string; shipped: boolean };
+
+/** The order a review is linked to still exists, is real, and contains the product. */
+export async function linkedOrder(strapi: Core.Strapi, reference: string | undefined, productDocumentId: string): Promise<{ order: any; link: OrderLink } | undefined> {
+  if (!reference || !/^[A-Z0-9-]{6,40}$/.test(reference)) return undefined;
+  const order: any = await strapi.documents('api::order.order' as any).findFirst({
+    filters: { reference },
     populate: { items: true },
-    limit: 50,
   } as any);
-  const match = orders.find((order) => (order.items ?? []).some((item: any) => item.productDocumentId === productDocumentId));
-  return match?.reference;
+  if (!order || order.isTest === true) return undefined;
+  if (!(order.items ?? []).some((item: any) => item.productDocumentId === productDocumentId)) return undefined;
+  return { order, link: { reference: order.reference, shipped: QUALIFYING.includes(order.status) } };
+}
+
+/**
+ * Proves the reviewer holds the order. Returns undefined — indistinguishably —
+ * for an unknown reference, a wrong token, a test order, or an order without
+ * this product, so the endpoint cannot be used to probe for order references.
+ */
+export async function proveOrderLink(
+  strapi: Core.Strapi,
+  reference: string | undefined,
+  token: string | undefined,
+  productDocumentId: string,
+): Promise<OrderLink | undefined> {
+  if (!reference || !token) return undefined;
+  const found = await linkedOrder(strapi, reference, productDocumentId);
+  if (!found || !provesOrderOwnership(found.order, token)) return undefined;
+  return found.link;
 }
 
 export async function submitReview(strapi: Core.Strapi, body: any, ip?: string) {
@@ -80,8 +107,18 @@ export async function submitReview(strapi: Core.Strapi, body: any, ip?: string) 
   if (duplicate > 0) throw new CommerceError('duplicate', 'You have already reviewed this product.', 409);
 
   const decoded = photos.map(decodeImage);
-  const orderReference = cleanString(body.orderReference, 40)?.toUpperCase();
-  const verifiedRef = await hasQualifyingOrder(strapi, email!, product.documentId, orderReference);
+  const link = await proveOrderLink(
+    strapi,
+    cleanString(body.orderReference, 40)?.toUpperCase(),
+    cleanString(body.orderToken, 200),
+    product.documentId,
+  );
+  if (link) {
+    const reused = await strapi.documents(REVIEW_UID as any).count({
+      filters: { orderReference: link.reference, productDocumentId: product.documentId },
+    } as any);
+    if (reused > 0) throw new CommerceError('duplicate', 'This order has already been used to review this product.', 409);
+  }
   const photoIds = await storeImages(strapi, decoded, 'review');
 
   await strapi.documents(REVIEW_UID as any).create({
@@ -96,13 +133,13 @@ export async function submitReview(strapi: Core.Strapi, body: any, ip?: string) 
       email,
       photos: photoIds,
       status: 'pending',
-      verifiedPurchase: Boolean(verifiedRef),
-      orderReference: verifiedRef,
+      verifiedPurchase: Boolean(link?.shipped),
+      orderReference: link?.reference,
       submittedAt: new Date().toISOString(),
       ipHash: hashIp(ip),
     } as any,
   });
-  return { status: 'pending' as const };
+  return { status: 'pending' as const, purchaseLinked: Boolean(link) };
 }
 
 export async function productReviews(strapi: Core.Strapi, slug: string) {

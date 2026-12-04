@@ -8,7 +8,7 @@ import { seedStructure } from './seed/structure';
 import { tikTokOps } from './tiktok';
 
 /**
- * The Kanjo Parts CMS.
+ * The store's CMS and commerce backend (LAPFIRE Parts).
  *
  *   register   installs the Document Service guards (src/commerce/guards.ts)
  *              before anything can write.
@@ -27,10 +27,23 @@ export default {
   },
 
   async bootstrap({ strapi }: { strapi: Core.Strapi }) {
-    if (process.env.KANJO_SKIP_BOOTSTRAP_SEED !== 'true') {
+    if ((process.env.STORE_SKIP_BOOTSTRAP_SEED ?? process.env.KANJO_SKIP_BOOTSTRAP_SEED) !== 'true') {
       const seeded = await seedStructure(strapi);
       if (seeded.length > 0) strapi.log.info(`[seed] created: ${seeded.join(', ')}`);
     }
-    await ensureRoles(strapi);
+    // Real unique constraints for idempotency keys; throws if they cannot be
+    // guaranteed. See commerce/integrity.ts.
+    const { ensureUniqueIndexes } = await import('./commerce/integrity');
+    await ensureUniqueIndexes(strapi);
+
+    // Throws, stopping the boot, only if the role holds more than its
+    // definition and that could not be undone. See commerce/roles.ts.
+    const roleState = await ensureRoles(strapi);
+    if (roleState === 'revoked') {
+      const { audit } = await import('./commerce/audit');
+      await audit(strapi, { action: 'roles.fulfillment_revoked', summary: 'Fulfillment Partner permissions did not match their definition and were revoked at boot.' });
+    }
+    const { reportStartupConfiguration } = await import('./commerce/startup');
+    reportStartupConfiguration(strapi);
   },
 };

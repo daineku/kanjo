@@ -6,6 +6,8 @@ import { quoteCart } from './cart';
 import { commitReserved, release, reserve, sellUnreserved } from './inventory';
 import { fromMinor } from './money';
 import { addEvent, allocateReference, findOrderByReference, ORDER_UID } from './orders';
+import { alertAdmins, notifyOrderConfirmed } from '../email';
+import { checkoutConfigIssue, env, storeName, storefrontOrigin } from './config';
 import { paymentProvider, type PaymentEvent } from './payments';
 import { cleanCountry, cleanEmail, cleanString, CommerceError, newAccessToken, sha256 } from './util';
 
@@ -70,13 +72,22 @@ function validUrl(value: unknown): string | undefined {
 function allowedReturnUrl(value: unknown): string | undefined {
   const url = validUrl(value);
   if (!url) return undefined;
-  const origin = (process.env.STOREFRONT_ORIGIN ?? '').trim().replace(/\/+$/, '');
-  if (origin && new URL(url).origin !== origin) return undefined;
+  // No origin configured means no URL is acceptable. createCheckout refuses
+  // earlier with a clearer message; this is the second lock on the same door.
+  const origin = storefrontOrigin(env());
+  if (!origin || new URL(url).origin !== origin) return undefined;
   return url;
 }
 
 export async function createCheckout(strapi: Core.Strapi, input: CheckoutInput) {
   const provider = paymentProvider();
+  const configIssue = checkoutConfigIssue(env());
+  if (configIssue || !provider) {
+    // Fail closed, before any validation that would echo input back: a
+    // misconfigured process takes no orders at all.
+    if (configIssue) strapi.log.error(`[checkout] refused: ${configIssue}`);
+    throw new CommerceError('checkout_disabled', 'Online checkout is not open yet.', 403);
+  }
 
   const fields: Record<string, string> = {};
   const email = cleanEmail(input.email);
@@ -197,6 +208,7 @@ export async function createCheckout(strapi: Core.Strapi, input: CheckoutInput) 
   try {
     const session = await provider.createCheckoutSession({
       reference,
+      storeName: storeName(env()),
       email: email!,
       currency: quote.currency,
       lines: quote.lines.map((line) => ({
@@ -255,10 +267,31 @@ export async function cancelUnpaid(strapi: Core.Strapi, reference: string, reaso
 }
 
 /** Marks an order paid and turns its reservation into a sale. Exactly once. */
-async function markPaid(strapi: Core.Strapi, event: PaymentEvent): Promise<string> {
+async function markPaid(strapi: Core.Strapi, providerId: string, event: PaymentEvent): Promise<string> {
   const order = event.orderReference ? await findOrderByReference(strapi, event.orderReference) : null;
   if (!order) return 'no matching order';
   if (order.channel !== 'web') return 'not a web order';
+
+  // ── test and live never cross ─────────────────────────────────────────────
+  // An order remembers the mode and the provider it was created under. A
+  // payment event from the other mode, or from another provider, is recorded
+  // and never fulfils it — whatever keys this process happens to hold today.
+  if (order.paymentProvider && order.paymentProvider !== providerId) {
+    await addEvent(strapi, order, { kind: 'payment', message: `PROVIDER MISMATCH: a ${providerId} event for a ${order.paymentProvider} order. Not fulfilled.`, data: { eventId: event.id } });
+    await audit(strapi, { action: 'payment.provider_mismatch', subjectType: 'order', subjectId: order.reference });
+    await alertAdmins(strapi, { kind: 'payment.provider_mismatch', orderReference: order.reference, message: `A ${providerId} payment event arrived for a ${order.paymentProvider} order. The order was NOT marked paid.`, eventKey: event.id });
+    return 'provider mismatch';
+  }
+  if ((order.isTest === true) === event.livemode) {
+    await addEvent(strapi, order, {
+      kind: 'payment',
+      message: `MODE MISMATCH: a ${event.livemode ? 'LIVE' : 'TEST'} payment event for a ${order.isTest ? 'TEST' : 'LIVE'} order. Not fulfilled.`,
+      data: { eventId: event.id },
+    });
+    await audit(strapi, { action: 'payment.mode_mismatch', subjectType: 'order', subjectId: order.reference });
+    await alertAdmins(strapi, { kind: 'payment.mode_mismatch', orderReference: order.reference, message: `A ${event.livemode ? 'live' : 'test'} payment event arrived for a ${order.isTest ? 'test' : 'live'} order. The order was NOT marked paid.`, eventKey: event.id });
+    return 'mode mismatch';
+  }
 
   if (event.amountMinor !== undefined) {
     const expected = Math.round(Number(order.total) * 100);
@@ -271,6 +304,7 @@ async function markPaid(strapi: Core.Strapi, event: PaymentEvent): Promise<strin
         data: { eventId: event.id },
       });
       await audit(strapi, { action: 'payment.amount_mismatch', subjectType: 'order', subjectId: order.reference });
+      await alertAdmins(strapi, { kind: 'payment.amount_mismatch', orderReference: order.reference, message: `The amount paid (${event.amountMinor} ${event.currency ?? ''}, minor units) does not match the order total (${expected} ${order.currency}). The order was NOT marked paid. Check the payment in the processor dashboard before doing anything else.`, eventKey: event.id });
       return 'amount mismatch';
     }
   }
@@ -334,7 +368,10 @@ async function markPaid(strapi: Core.Strapi, event: PaymentEvent): Promise<strin
   if (!done) return 'already processed';
   if (conflicts.length > 0) {
     await audit(strapi, { action: 'inventory.oversold_on_payment', subjectType: 'order', subjectId: order.reference, data: { conflicts } });
+    await alertAdmins(strapi, { kind: 'inventory.stock_conflict', orderReference: order.reference, message: `The order is paid but stock was not available for: ${conflicts.join('; ')}. Recount and contact the customer.`, eventKey: event.id });
   }
+  // After the transaction: the order is paid whether or not this can be sent.
+  await notifyOrderConfirmed(strapi, order.reference, { paid: true });
   await fetchFee(strapi, order.reference).catch(() => undefined);
   return conflicts.length > 0 ? 'paid with stock conflict' : 'paid';
 }
@@ -363,7 +400,12 @@ const EVENT_LOG = 'api::payment-event.payment-event';
  */
 export async function handlePaymentEvent(strapi: Core.Strapi, providerId: 'stripe' | 'mock', event: PaymentEvent): Promise<string> {
   const provider = paymentProvider();
+  // A live process ignores test events and a test process ignores live ones.
+  // Stripe signs both modes of one endpoint with different secrets, so the
+  // signature check normally stops these first; this is the rule stated in
+  // our own code rather than left to that.
   if (provider && !provider.testMode && !event.livemode) return 'ignored: test event on a live account';
+  if (provider && provider.testMode && event.livemode) return 'ignored: live event on a test account';
 
   // 1. Claim the event id. The UNIQUE constraint makes the second delivery fail here.
   let logEntry: any;
@@ -386,7 +428,7 @@ export async function handlePaymentEvent(strapi: Core.Strapi, providerId: 'strip
   }
 
   try {
-    const outcome = await runAsSystem('payment', () => dispatch(strapi, event));
+    const outcome = await runAsSystem('payment', () => dispatch(strapi, providerId, event));
     await strapi.documents(EVENT_LOG as any).update({
       documentId: logEntry.documentId,
       data: { outcome: outcome.startsWith('ignored') ? 'ignored' : 'processed', message: outcome } as any,
@@ -401,14 +443,17 @@ export async function handlePaymentEvent(strapi: Core.Strapi, providerId: 'strip
   }
 }
 
-async function dispatch(strapi: Core.Strapi, event: PaymentEvent): Promise<string> {
+async function dispatch(strapi: Core.Strapi, providerId: string, event: PaymentEvent): Promise<string> {
   switch (event.kind) {
     case 'paid':
-      return markPaid(strapi, event);
+      return markPaid(strapi, providerId, event);
     case 'pending': {
       const order = event.orderReference ? await findOrderByReference(strapi, event.orderReference) : null;
       if (!order) return 'no matching order';
       await addEvent(strapi, order, { kind: 'payment', message: 'Delayed payment method: awaiting funds. Do not fulfil yet.' });
+      if (order.channel === 'web' && order.status === 'pending_payment' && (order.isTest === true) !== event.livemode) {
+        await notifyOrderConfirmed(strapi, order.reference, { paid: false });
+      }
       return 'pending';
     }
     case 'failed':
@@ -419,6 +464,9 @@ async function dispatch(strapi: Core.Strapi, event: PaymentEvent): Promise<strin
         event.orderReference,
         event.kind === 'expired' ? 'Checkout expired unpaid; stock released.' : 'Payment failed; stock released.',
       );
+      if (cancelled && event.kind === 'failed') {
+        await alertAdmins(strapi, { kind: 'payment.failed', orderReference: event.orderReference, message: 'A payment failed. The order was cancelled and its stock released.', eventKey: event.id });
+      }
       return cancelled ? event.kind : `ignored: order not pending`;
     }
     case 'refund': {
@@ -443,6 +491,7 @@ async function dispatch(strapi: Core.Strapi, event: PaymentEvent): Promise<strin
         await addEvent(strapi, order, { kind: 'payment', message: 'DISPUTE OPENED by the cardholder. Respond in the Stripe dashboard.' });
       }
       await audit(strapi, { action: 'payment.dispute', subjectType: 'order', subjectId: order?.reference, summary: 'Chargeback opened.' });
+      await alertAdmins(strapi, { kind: 'payment.dispute', orderReference: order?.reference, message: 'A cardholder opened a dispute. Respond in the payment processor dashboard before its deadline.', eventKey: event.id });
       return 'dispute recorded';
     }
     default:

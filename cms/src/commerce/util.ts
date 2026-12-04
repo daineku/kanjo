@@ -1,4 +1,4 @@
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 
 /** Thrown by commerce code; the storefront controller maps it to an HTTP response. */
 export class CommerceError extends Error {
@@ -25,15 +25,58 @@ export function safeEqual(a: string, b: string): boolean {
 // Crockford base32 without I, L, O, U: unambiguous when read over the phone.
 const REF_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 
-/** An order reference such as `KJ-7F3K9Q2M`. 40 bits of randomness; uniqueness is also enforced by the database. */
-export function newOrderReference(): string {
+/**
+ * The prefix of NEW order references. `LF` (LAPFIRE) unless ORDER_REFERENCE_PREFIX
+ * says otherwise. Existing orders keep whatever prefix they were created with:
+ * a reference is looked up as an opaque string, never parsed.
+ */
+export function orderReferencePrefix(env: Record<string, string | undefined> = process.env): string {
+  const raw = (env.ORDER_REFERENCE_PREFIX ?? '').trim().toUpperCase();
+  return /^[A-Z0-9]{2,6}$/.test(raw) ? raw : 'LF';
+}
+
+/** An order reference such as `LF-7F3K9Q2M`. 40 bits of randomness; uniqueness is also enforced by the database. */
+export function newOrderReference(prefix = orderReferencePrefix()): string {
   const bytes = randomBytes(8);
   let out = '';
   for (let i = 0; i < 8; i += 1) out += REF_ALPHABET[bytes[i]! % 32];
-  return `KJ-${out}`;
+  return `${prefix}-${out}`;
 }
 
 export const newAccessToken = () => randomBytes(32).toString('base64url');
+
+/**
+ * The secret behind order links. APP_KEYS is always present on a running
+ * Strapi; ORDER_LINK_SECRET lets it be rotated independently.
+ */
+function orderLinkSecret(env: Record<string, string | undefined> = process.env): string | undefined {
+  const secret = (env.ORDER_LINK_SECRET ?? env.APP_KEYS ?? '').trim();
+  return secret.length >= 16 ? secret : undefined;
+}
+
+/**
+ * A second, DERIVABLE proof of order ownership, for links in emails.
+ *
+ * The checkout token is random and only its hash is stored, so it cannot be
+ * put in an email sent later (shipping, refund). This one is an HMAC over the
+ * order's reference and its stored token hash: the server can recompute it at
+ * any time, nobody without the server secret can, and it is useless for any
+ * other order. Returns undefined when no secret is configured — a link is then
+ * simply not offered.
+ */
+export function orderLinkToken(order: { reference: string; accessTokenHash?: string | null }): string | undefined {
+  const secret = orderLinkSecret();
+  if (!secret || !order.accessTokenHash) return undefined;
+  return createHmac('sha256', secret).update(`order-link:${order.reference}:${order.accessTokenHash}`).digest('base64url');
+}
+
+/** True when `token` is this order's checkout token or its derived link token. */
+export function provesOrderOwnership(order: { reference: string; accessTokenHash?: string | null }, token: string | undefined): boolean {
+  if (!token || !order.accessTokenHash) return false;
+  if (safeEqual(sha256(token), order.accessTokenHash)) return true;
+  const link = orderLinkToken(order);
+  return Boolean(link && safeEqual(token, link));
+}
 
 /**
  * A visitor's IP, hashed with a server secret before it is stored.
@@ -43,7 +86,7 @@ export const newAccessToken = () => randomBytes(32).toString('base64url');
  */
 export function hashIp(ip: string | undefined): string | undefined {
   if (!ip) return undefined;
-  const salt = process.env.APP_KEYS || 'kanjo';
+  const salt = process.env.APP_KEYS || 'store';
   return sha256(`${salt}:${ip}`).slice(0, 32);
 }
 

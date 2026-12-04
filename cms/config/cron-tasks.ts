@@ -44,4 +44,15 @@ export default {
     }),
     options: { rule: '*/15 * * * *' },
   },
+
+  // Second and later attempts for transactional emails whose first attempt
+  // failed. Does nothing at all while email is not configured.
+  retryEmails: {
+    task: safely('retryEmails', async (strapi) => {
+      const { retryFailedEmails } = await import('../src/email');
+      const sent = await retryFailedEmails(strapi);
+      if (sent > 0) strapi.log.info(`[cron:retryEmails] delivered ${sent} delayed email(s)`);
+    }),
+    options: { rule: '*/10 * * * *' },
+  },
 };

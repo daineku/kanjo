@@ -11,7 +11,7 @@ import type { Core } from '@strapi/strapi';
 
 import { actorName } from '../commerce/actor';
 import { audit } from '../commerce/audit';
-import { readTikTokConfig, tikTokConfigProblems } from './config';
+import { readTikTokConfig, TIKTOK_CALLBACK_PATH, TIKTOK_WEBHOOK_PATH, tikTokConfigProblems, tikTokPublicUrls } from './config';
 import { completeAuthorization, describeConnection, getConnection, updateConnection } from './connection';
 import { TIKTOK_ELIGIBILITY } from './eligibility';
 import { buildTikTokExportCsv } from './export';
@@ -41,8 +41,11 @@ export const tikTokOps = {
       authorizeUrl:
         config && connection.status !== 'connected' ? buildAuthorizeUrl(config, createAuthState(config)) : null,
       checklist: TIKTOK_ELIGIBILITY,
-      callbackPath: '/api/kanjo-ops/tiktok/oauth/callback',
-      webhookPath: '/api/kanjo-ops/tiktok/webhook',
+      callbackPath: TIKTOK_CALLBACK_PATH,
+      webhookPath: TIKTOK_WEBHOOK_PATH,
+      // Full URLs when the public host is configured; null otherwise, and the
+      // admin page then shows the paths against the address it was opened on.
+      ...tikTokPublicUrls(process.env),
     };
   },
 

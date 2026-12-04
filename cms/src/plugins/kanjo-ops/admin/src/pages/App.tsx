@@ -31,20 +31,20 @@ export default function App() {
     <Main>
       <Box paddingLeft={10} paddingRight={10} paddingTop={8} paddingBottom={4}>
         <Typography variant="alpha" tag="h1">
-          Kanjo Ops
+          Store Ops
         </Typography>
         <Box paddingTop={1}>
           <Typography variant="epsilon" textColor="neutral600">
-            Sales analytics, supplier imports and the TikTok Shop integration for The Kanjo Parts.
+            Sales analytics, supplier imports and the TikTok Shop integration for the store.
           </Typography>
         </Box>
       </Box>
       <Box paddingLeft={10} paddingRight={10} paddingBottom={10}>
         {loading ? null : tabs.length === 0 ? (
-          <Typography>Your role has no access to Kanjo Ops.</Typography>
+          <Typography>Your role has no access to Store Ops.</Typography>
         ) : (
           <Tabs.Root defaultValue={tabs[0]!.id}>
-            <Tabs.List aria-label="Kanjo Ops sections">
+            <Tabs.List aria-label="Store Ops sections">
               {tabs.map((tab) => (
                 <Tabs.Trigger key={tab.id} value={tab.id}>
                   {tab.label}

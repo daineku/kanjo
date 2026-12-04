@@ -253,7 +253,7 @@ describe('checkout → payment → stock', () => {
     const response = await checkout([{ sku: p.sku, quantity: 2 }]);
     assert.equal(response.status, 200, JSON.stringify(response.body));
     const { reference, accessToken, checkoutUrl } = response.body;
-    assert.match(reference, /^KJ-[0-9A-Z]{8}$/);
+    assert.match(reference, /^LF-[0-9A-Z]{8}$/);
     assert.ok(checkoutUrl.startsWith('http://localhost:3000/checkout/success?ref='));
     assert.deepEqual(await stockOf(p.sku), { onHand: 3, reserved: 2 });
 
@@ -292,7 +292,7 @@ describe('checkout → payment → stock', () => {
   });
 
   it('rejects a webhook with a bad signature', async () => {
-    const raw = JSON.stringify({ id: 'evt_forged', kind: 'paid', orderReference: 'KJ-XXXXXXXX' });
+    const raw = JSON.stringify({ id: 'evt_forged', kind: 'paid', orderReference: 'LF-XXXXXXXX' });
     const response = await api('POST', '/payments/webhook/mock', raw, { 'x-mock-signature': 'deadbeef', authorization: '' });
     assert.equal(response.status, 400);
   });
@@ -357,7 +357,7 @@ async function paidOrder(stock = 3, quantity = 2) {
   const { body } = await checkout([{ sku: p.sku, quantity }]);
   const total = (100 * quantity + 40) * 100;
   await webhook({ id: `evt_${body.reference}`, rawType: 'checkout.session.completed', kind: 'paid', orderReference: body.reference, paymentIntentId: `pi_${body.reference}`, amountMinor: total, currency: 'USD' });
-  return { p, reference: body.reference, o: await order(body.reference) };
+  return { p, reference: body.reference, accessToken: body.accessToken, o: await order(body.reference) };
 }
 
 describe('admin guards: orders', () => {
@@ -461,6 +461,12 @@ describe('marketplace orders', () => {
 
 describe('reviews', () => {
   const submit = (body) => api('POST', '/reviews', { rating: 5, body: 'Fits perfectly and the finish is excellent quality.', authorName: 'R', elapsedMs: 5000, ...body });
+  const reviewsOf = (p) => strapi.documents('api::review.review').findMany({ filters: { productDocumentId: p.documentId }, sort: ['createdAt:asc'] });
+  const makeReal = (o) => strapi.db.getConnection('orders').where('document_id', o.documentId).update({ is_test: false });
+  const ship = async (o) => {
+    await asAdmin(strapi, () => strapi.documents('api::order.order').update({ documentId: o.documentId, data: { status: 'ready_to_ship' } }));
+    await asAdmin(strapi, () => strapi.documents('api::order.order').update({ documentId: o.documentId, data: { status: 'shipped', trackingNumber: 'X1' } }));
+  };
 
   it('rejects honeypot and too-fast submissions', async () => {
     const p = await product({}, { stock: 1 });
@@ -468,40 +474,102 @@ describe('reviews', () => {
     assert.equal((await submit({ productSlug: p.slug, email: 'a@example.test', elapsedMs: 100 })).status, 400);
   });
 
-  it('holds reviews for moderation, marks verified purchase only from a shipped order, refuses duplicates', async () => {
-    const { o, p } = await paidOrder(2, 1);
-    // Test-mode orders never verify a review; treat this one as a real order.
-    await strapi.db.getConnection('orders').where('document_id', o.documentId).update({ is_test: false });
-    // Paid but not shipped: not yet verified.
-    const early = await submit({ productSlug: p.slug, email: 'buyer@example.test' });
-    assert.equal(early.status, 200);
-    assert.equal((await submit({ productSlug: p.slug, email: 'buyer@example.test' })).status, 409);
+  it('never treats an email address, or an order reference, as proof of purchase', async () => {
+    const { o, p, reference } = await paidOrder(2, 1);
+    await makeReal(o);
+    await ship(o);
 
-    const review = await strapi.documents('api::review.review').findFirst({ filters: { productDocumentId: p.documentId } });
+    // Somebody who knows the buyer's email AND the order reference, but does
+    // not hold the order: accepted as an ordinary review, never linked.
+    const impostor = await submit({ productSlug: p.slug, email: 'buyer@example.test', orderReference: reference });
+    assert.equal(impostor.status, 200);
+    assert.equal(impostor.body.purchaseLinked, false);
+    const wrongToken = await submit({ productSlug: p.slug, email: 'second@example.test', orderReference: reference, orderToken: 'not-the-token' });
+    assert.equal(wrongToken.body.purchaseLinked, false);
+
+    const rows = await reviewsOf(p);
+    assert.equal(rows.length, 2);
+    for (const row of rows) {
+      assert.equal(row.verifiedPurchase, false);
+      assert.equal(row.orderReference ?? null, null);
+      // ...and an operator cannot make it verified, with or without typing the reference in.
+      await assert.rejects(
+        () => asAdmin(strapi, () => strapi.documents('api::review.review').update({ documentId: row.documentId, data: { verifiedPurchase: true, orderReference: reference } })),
+        /cannot be set by hand/,
+      );
+    }
+    const after = await reviewsOf(p);
+    assert.ok(after.every((row) => !row.verifiedPurchase && !row.orderReference));
+  });
+
+  it('links a review to the order with the checkout token, and verifies it only once shipped', async () => {
+    const { o, p, reference, accessToken } = await paidOrder(2, 1);
+    await makeReal(o);
+
+    const early = await submit({ productSlug: p.slug, email: 'someone-else@example.test', orderReference: reference, orderToken: accessToken });
+    assert.equal(early.status, 200);
+    assert.equal(early.body.purchaseLinked, true, 'the token, not the email, is the proof');
+    assert.equal((await submit({ productSlug: p.slug, email: 'someone-else@example.test' })).status, 409, 'one review per email per product');
+    assert.equal(
+      (await submit({ productSlug: p.slug, email: 'third@example.test', orderReference: reference, orderToken: accessToken })).status,
+      409,
+      'an order verifies one review of a product, not several',
+    );
+
+    const [review] = await reviewsOf(p);
     assert.equal(review.status, 'pending');
-    assert.equal(review.verifiedPurchase, false);
+    assert.equal(review.orderReference, reference);
+    assert.equal(review.verifiedPurchase, false, 'paid but not shipped: not yet verified');
     assert.equal((await api('GET', `/products/${p.slug}/reviews`)).body.reviews.length, 0, 'pending is invisible');
 
-    // An admin cannot tick "verified" without a qualifying order...
     await assert.rejects(
       () => asAdmin(strapi, () => strapi.documents('api::review.review').update({ documentId: review.documentId, data: { verifiedPurchase: true } })),
-      /Verified purchase/,
+      /shipped or delivered/,
     );
-    // ...but can once the order has shipped.
-    await asAdmin(strapi, () => strapi.documents('api::order.order').update({ documentId: o.documentId, data: { status: 'ready_to_ship' } }));
-    await asAdmin(strapi, () => strapi.documents('api::order.order').update({ documentId: o.documentId, data: { status: 'shipped', trackingNumber: 'X1' } }));
+    await ship(o);
     await asAdmin(strapi, () => strapi.documents('api::review.review').update({ documentId: review.documentId, data: { verifiedPurchase: true, status: 'approved', adminReply: 'Thanks!' } }));
 
     const visible = await api('GET', `/products/${p.slug}/reviews`);
     assert.equal(visible.body.reviews.length, 1);
     assert.equal(visible.body.reviews[0].verifiedPurchase, true);
     assert.equal(visible.body.summary.count, 1);
-    assert.ok(!JSON.stringify(visible.body).includes('buyer@example.test'));
+    assert.ok(!JSON.stringify(visible.body).includes('example.test'));
+    assert.ok(!JSON.stringify(visible.body).includes(reference), 'the order reference is not public');
     assert.equal(visible.body.reviews[0].adminReply.body, 'Thanks!');
 
     lib('commerce/catalog').invalidateCatalog();
     const detail = await api('GET', `/products/${p.slug}`);
     assert.deepEqual(detail.body.product.rating, { average: 5, count: 1 });
+  });
+
+  it('accepts the link token from an order email, verified at once for a shipped order', async () => {
+    const { o, p, reference } = await paidOrder(2, 1);
+    await makeReal(o);
+    await ship(o);
+    const linkToken = lib('commerce/util').orderLinkToken(await order(reference));
+    assert.ok(linkToken);
+    assert.equal((await api('POST', '/orders/lookup', { reference, token: linkToken })).status, 200, 'the same token opens the order');
+
+    const response = await submit({ productSlug: p.slug, email: 'buyer@example.test', orderReference: reference, orderToken: linkToken });
+    assert.equal(response.body.purchaseLinked, true);
+    const [review] = await reviewsOf(p);
+    assert.equal(review.verifiedPurchase, true);
+
+    // A token is good for its own order only.
+    const other = await paidOrder(2, 1);
+    await makeReal(other.o);
+    const crossed = await submit({ productSlug: other.p.slug, email: 'buyer@example.test', orderReference: other.reference, orderToken: linkToken });
+    assert.equal(crossed.body.purchaseLinked, false);
+  });
+
+  it('does not link a review to a test order, or to an order without the product', async () => {
+    const test = await paidOrder(2, 1); // mock provider: a test order
+    assert.equal((await submit({ productSlug: test.p.slug, email: 'buyer@example.test', orderReference: test.reference, orderToken: test.accessToken })).body.purchaseLinked, false);
+
+    const real = await paidOrder(2, 1);
+    await makeReal(real.o);
+    const unrelated = await product({}, { stock: 1 });
+    assert.equal((await submit({ productSlug: unrelated.slug, email: 'buyer@example.test', orderReference: real.reference, orderToken: real.accessToken })).body.purchaseLinked, false);
   });
 });
 
@@ -518,18 +586,417 @@ describe('enquiries', () => {
 });
 
 describe('fulfillment role', () => {
-  it('exists with no access to refunds, suppliers or costs', async () => {
-    const role = await strapi.service('admin::role').findOne({ code: 'kanjo-fulfillment-partner' });
-    assert.ok(role);
-    const permissions = await strapi.service('admin::permission').findMany({ where: { role: { id: role.id } } });
-    const subjects = new Set(permissions.map((p) => p.subject));
-    for (const forbidden of ['api::refund.refund', 'api::supplier.supplier', 'api::review.review', 'api::store-setting.store-setting']) {
+  const roles = lib('commerce/roles');
+  const roleId = async () => (await strapi.service('admin::role').findOne({ code: roles.FULFILLMENT_ROLE.code })).id;
+
+  it('is applied at boot and, read back, grants nothing beyond its definition', async () => {
+    const stored = await roles.storedRolePermissions(strapi, await roleId());
+    assert.ok(stored.length >= roles.FULFILLMENT_PERMISSIONS.length);
+    assert.deepEqual(roles.unsafePermissions(roles.FULFILLMENT_PERMISSIONS, stored), []);
+    assert.deepEqual(roles.missingPermissions(roles.FULFILLMENT_PERMISSIONS, stored), []);
+  });
+
+  it('exists with no access to refunds, suppliers, costs, emails or payment identifiers', async () => {
+    const stored = await roles.storedRolePermissions(strapi, await roleId());
+    const subjects = new Set(stored.map((permission) => permission.subject));
+    for (const forbidden of ['api::refund.refund', 'api::supplier.supplier', 'api::review.review', 'api::payment-event.payment-event', 'api::email-log.email-log', 'api::audit-log.audit-log', 'api::store-setting.store-setting']) {
       assert.ok(!subjects.has(forbidden), forbidden);
     }
-    const productRead = permissions.find((p) => p.subject === 'api::product.product' && p.action.endsWith('.read'));
-    assert.ok(!productRead.properties.fields.includes('costPrice'));
-    assert.ok(!productRead.properties.fields.includes('supplier'));
-    const orderRead = permissions.find((p) => p.subject === 'api::order.order' && p.action.endsWith('.read'));
-    assert.ok(!orderRead.properties.fields.includes('email'));
+    const orderRead = stored.find((permission) => permission.subject === 'api::order.order' && permission.action.endsWith('.read'));
+    const top = new Set(orderRead.properties.fields.map((field) => field.split('.')[0]));
+    for (const hidden of ['email', 'paymentIntentId', 'paymentSessionId', 'accessTokenHash', 'paymentFee']) assert.ok(!top.has(hidden), hidden);
+    const productRead = stored.find((permission) => permission.subject === 'api::product.product' && permission.action.endsWith('.read'));
+    const productTop = new Set(productRead.properties.fields.map((field) => field.split('.')[0]));
+    for (const hidden of ['costPrice', 'supplier', 'sourceUrl', 'sourcePrice', 'marginPercent']) assert.ok(!productTop.has(hidden), hidden);
+  });
+
+  it('revokes the role when what is stored is wider than the definition, then recovers', async () => {
+    const CM = 'plugin::content-manager.explorer';
+    const widened = [
+      ...roles.FULFILLMENT_PERMISSIONS,
+      { action: `${CM}.read`, subject: 'api::refund.refund' },
+      { action: `${CM}.delete`, subject: 'api::order.order' },
+    ];
+    assert.equal(await roles.ensureRoles(strapi, widened), 'revoked');
+    assert.equal((await roles.storedRolePermissions(strapi, await roleId())).length, 0, 'locked out, not left wide');
+
+    assert.equal(await roles.ensureRoles(strapi), 'safe');
+    assert.deepEqual(roles.unsafePermissions(roles.FULFILLMENT_PERMISSIONS, await roles.storedRolePermissions(strapi, await roleId())), []);
+  });
+
+  it('revokes the role when a field list comes back unrestricted', async () => {
+    const CM = 'plugin::content-manager.explorer';
+    const unrestricted = roles.FULFILLMENT_PERMISSIONS.map((permission) =>
+      permission.subject === 'api::order.order' && permission.action === `${CM}.read`
+        ? { action: permission.action, subject: permission.subject, properties: { fields: [...permission.properties.fields, 'email', 'paymentIntentId'] } }
+        : permission,
+    );
+    assert.equal(await roles.ensureRoles(strapi, unrestricted), 'revoked');
+    assert.equal(await roles.ensureRoles(strapi), 'safe');
+  });
+});
+
+describe('checkout configuration fails closed', () => {
+  const withEnv = async (patch, fn) => {
+    const before = Object.fromEntries(Object.keys(patch).map((key) => [key, process.env[key]]));
+    Object.assign(process.env, patch);
+    lib('commerce/catalog').invalidateCatalog();
+    try {
+      return await fn();
+    } finally {
+      for (const [key, value] of Object.entries(before)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+      lib('commerce/catalog').invalidateCatalog();
+    }
+  };
+
+  it('takes no order when STOREFRONT_ORIGIN is unset, and says so in the catalogue', async () => {
+    const p = await product({}, { stock: 2 });
+    await withEnv({ STOREFRONT_ORIGIN: '' }, async () => {
+      const response = await checkout([{ sku: p.sku, quantity: 1 }]);
+      assert.equal(response.status, 403);
+      assert.equal(response.body.error.code, 'checkout_disabled');
+      assert.equal((await api('GET', '/catalog')).body.settings.checkoutEnabled, false);
+    });
+    assert.deepEqual(await stockOf(p.sku), { onHand: 2, reserved: 0 }, 'nothing was reserved');
+    assert.equal((await api('GET', '/catalog')).body.settings.checkoutEnabled, true);
+  });
+
+  it('refuses an origin that is not a bare https origin', async () => {
+    const p = await product({}, { stock: 1 });
+    for (const origin of ['https://shop.example/path', 'ftp://shop.example', 'not a url', 'http://shop.example']) {
+      await withEnv({ STOREFRONT_ORIGIN: origin }, async () => {
+        assert.equal((await checkout([{ sku: p.sku, quantity: 1 }])).status, 403, origin);
+      });
+    }
+  });
+
+  it('new order references use the configured prefix; old ones still resolve', async () => {
+    const p = await product({}, { stock: 3 });
+    const old = await checkout([{ sku: p.sku, quantity: 1 }]);
+    assert.match(old.body.reference, /^LF-[0-9A-Z]{8}$/);
+    await withEnv({ ORDER_REFERENCE_PREFIX: 'zz9' }, async () => {
+      const next = await checkout([{ sku: p.sku, quantity: 1 }]);
+      assert.match(next.body.reference, /^ZZ9-[0-9A-Z]{8}$/);
+      assert.equal((await api('POST', '/orders/lookup', { reference: old.body.reference, token: old.body.accessToken })).status, 200);
+    });
+  });
+});
+
+describe('test and live payments never cross', () => {
+  it('a test-mode event cannot pay a live order', async () => {
+    const p = await product({}, { stock: 1 });
+    const { body } = await checkout([{ sku: p.sku, quantity: 1 }]);
+    const o = await order(body.reference);
+    // As if this order had been created by a LIVE key.
+    await strapi.db.getConnection('orders').where('document_id', o.documentId).update({ is_test: false });
+    const response = await webhook({ id: 'evt_mode_1', rawType: 'checkout.session.completed', kind: 'paid', orderReference: body.reference, paymentIntentId: 'pi_mode', amountMinor: 9000, currency: 'USD' });
+    assert.equal(response.status, 200, 'acknowledged, so the processor stops retrying');
+    const after = await order(body.reference);
+    assert.equal(after.status, 'pending_payment');
+    assert.equal(after.paymentStatus, 'pending');
+    assert.deepEqual(await stockOf(p.sku), { onHand: 1, reserved: 1 }, 'stock was not committed');
+    const log = await strapi.documents('api::payment-event.payment-event').findFirst({ filters: { eventId: 'evt_mode_1' } });
+    assert.equal(log.message, 'mode mismatch');
+  });
+
+  it('an event from another provider cannot pay the order', async () => {
+    const p = await product({}, { stock: 1 });
+    const { body } = await checkout([{ sku: p.sku, quantity: 1 }]);
+    const o = await order(body.reference);
+    await strapi.db.getConnection('orders').where('document_id', o.documentId).update({ payment_provider: 'stripe' });
+    await webhook({ id: 'evt_prov_1', rawType: 'checkout.session.completed', kind: 'paid', orderReference: body.reference, amountMinor: 9000, currency: 'USD' });
+    assert.equal((await order(body.reference)).status, 'pending_payment');
+  });
+
+  it('test orders are flagged, and excluded from analytics', async () => {
+    const { reference } = await paidOrder(2, 1);
+    assert.equal((await order(reference)).isTest, true);
+    const range = { from: new Date(Date.now() - 86_400_000).toISOString(), to: new Date(Date.now() + 86_400_000).toISOString() };
+    const real = await lib('commerce/analytics').computeAnalytics(strapi, range);
+    const withTest = await lib('commerce/analytics').computeAnalytics(strapi, { ...range, includeTest: true });
+    assert.notDeepEqual(real, withTest, 'the test order only appears when asked for');
+    assert.ok(JSON.stringify(real).length < JSON.stringify(withTest).length || JSON.stringify(real) !== JSON.stringify(withTest));
+  });
+});
+
+describe('order lookup', () => {
+  it('caps email guesses per order, across addresses, and never throttles a valid token', async () => {
+    const { reference, accessToken } = await paidOrder(2, 1);
+    lib('commerce/ratelimit').resetRateLimits();
+    let last;
+    for (let attempt = 0; attempt < 11; attempt += 1) {
+      // The harness sends a different client address on every request.
+      last = await api('POST', '/orders/lookup', { reference, email: `guess${attempt}@example.test` });
+    }
+    assert.equal(last.status, 429);
+    assert.equal((await api('POST', '/orders/lookup', { reference, email: 'buyer@example.test' })).status, 429, 'even the right email, until the window passes');
+    assert.equal((await api('POST', '/orders/lookup', { reference, token: accessToken })).status, 200);
+    lib('commerce/ratelimit').resetRateLimits();
+  });
+
+  it('ignores a client address that is not shaped like one', async () => {
+    lib('commerce/ratelimit').resetRateLimits();
+    const response = await api('POST', '/cart/quote', { items: [] }, { 'x-store-client-ip': '<script>' });
+    assert.equal(response.status, 200);
+  });
+});
+
+describe('transactional email', () => {
+  const email = lib('email/providers');
+  const sentTo = (to) => email.memoryOutbox.filter((message) => message.to === to);
+  const logFor = (reference) => strapi.documents('api::email-log.email-log').findMany({ filters: { orderReference: reference }, sort: ['createdAt:asc'] });
+
+  it('starting a checkout sends nothing', async () => {
+    email.memoryOutbox.length = 0;
+    const p = await product({}, { stock: 1 });
+    await checkout([{ sku: p.sku, quantity: 1 }], { email: 'nobody@example.test' });
+    assert.equal(email.memoryOutbox.length, 0);
+  });
+
+  it('confirms a paid order exactly once, however often the webhook is delivered', async () => {
+    email.memoryOutbox.length = 0;
+    const p = await product({ price: 100 }, { stock: 3 });
+    const { body } = await checkout([{ sku: p.sku, quantity: 2 }]);
+    const paid = { id: `evt_mail_${body.reference}`, rawType: 'checkout.session.completed', kind: 'paid', orderReference: body.reference, paymentIntentId: `pi_mail_${body.reference}`, amountMinor: 24000, currency: 'USD' };
+    await webhook(paid);
+    await webhook(paid);
+    await webhook({ ...paid, id: `${paid.id}_b`, rawType: 'checkout.session.async_payment_succeeded' });
+
+    const messages = sentTo('buyer@example.test');
+    assert.equal(messages.length, 1);
+    const [message] = messages;
+    assert.match(message.subject, /^\[TEST\] Order confirmed — LAPFIRE Parts LF-/);
+    assert.ok(message.text.includes('USD 240.00'));
+    assert.ok(message.text.includes('1 Test Street'));
+    assert.ok(message.text.includes(`http://localhost:3000/orders/${body.reference}?t=`), 'carries an order link');
+    assert.ok(!/kanjo/i.test(message.text + message.html + message.subject), 'no legacy brand');
+
+    // The link in the email opens the order.
+    const token = /\?t=([A-Za-z0-9_-]+)/.exec(message.text)[1];
+    assert.equal((await api('POST', '/orders/lookup', { reference: body.reference, token })).status, 200);
+
+    const rows = await logFor(body.reference);
+    assert.deepEqual(rows.map((row) => [row.kind, row.status, row.attempts]), [['order_confirmation', 'sent', 1]]);
+    assert.equal(rows[0].payload ?? null, null, 'the body is not kept after delivery');
+  });
+
+  it('a delayed payment gets "awaiting payment", then "payment received"', async () => {
+    email.memoryOutbox.length = 0;
+    const p = await product({}, { stock: 1 });
+    const { body } = await checkout([{ sku: p.sku, quantity: 1 }]);
+    await webhook({ id: `evt_pend_${body.reference}`, rawType: 'checkout.session.completed', kind: 'pending', orderReference: body.reference });
+    await webhook({ id: `evt_late_${body.reference}`, rawType: 'checkout.session.async_payment_succeeded', kind: 'paid', orderReference: body.reference, amountMinor: 9000, currency: 'USD' });
+    assert.deepEqual(
+      sentTo('buyer@example.test').map((message) => message.subject.replace(/ — LAPFIRE.*/, '')),
+      ['[TEST] Order received — awaiting payment', '[TEST] Payment received'],
+    );
+  });
+
+  it('sends the shipping notification with tracking, once', async () => {
+    const { o, reference } = await paidOrder(2, 1);
+    email.memoryOutbox.length = 0;
+    await asAdmin(strapi, () => strapi.documents('api::order.order').update({ documentId: o.documentId, data: { status: 'ready_to_ship' } }));
+    assert.equal(email.memoryOutbox.length, 0);
+    await asAdmin(strapi, () => strapi.documents('api::order.order').update({ documentId: o.documentId, data: { status: 'shipped', trackingNumber: 'TH123456789', trackingUrl: 'https://track.example/TH123456789' } }));
+    await asAdmin(strapi, () => strapi.documents('api::order.order').update({ documentId: o.documentId, data: { internalNotes: 'packed by A' } }));
+    const messages = sentTo('buyer@example.test');
+    assert.equal(messages.length, 1);
+    assert.match(messages[0].subject, /Your order has shipped/);
+    assert.ok(messages[0].text.includes('TH123456789'));
+    assert.ok(messages[0].text.includes('https://track.example/TH123456789'));
+    assert.ok(messages[0].text.includes('DHL'));
+    assert.ok(!messages[0].text.includes('packed by A'), 'internal notes never leave');
+    assert.ok((await logFor(reference)).some((row) => row.kind === 'shipping_notification' && row.status === 'sent'));
+  });
+
+  it('confirms a refund, partial then full', async () => {
+    const { o } = await paidOrder(3, 2);
+    email.memoryOutbox.length = 0;
+    await asAdmin(strapi, () => strapi.documents('api::refund.refund').create({ data: { order: { connect: [o.documentId] }, amount: 40, reason: 'requested_by_customer' } }));
+    await asAdmin(strapi, () => strapi.documents('api::refund.refund').create({ data: { order: { connect: [o.documentId] }, amount: 200, reason: 'requested_by_customer' } }));
+    const subjects = sentTo('buyer@example.test').map((message) => message.subject.replace(/ — LAPFIRE.*/, ''));
+    assert.deepEqual(subjects, ['[TEST] A refund has been issued', '[TEST] Your order has been refunded']);
+    assert.ok(sentTo('buyer@example.test')[0].text.includes('USD 40.00'));
+  });
+
+  it('alerts staff about an amount mismatch, without customer details, once', async () => {
+    email.memoryOutbox.length = 0;
+    const p = await product({}, { stock: 1 });
+    const { body } = await checkout([{ sku: p.sku, quantity: 1 }]);
+    const event = { id: `evt_mm_${body.reference}`, rawType: 'checkout.session.completed', kind: 'paid', orderReference: body.reference, amountMinor: 1, currency: 'USD' };
+    await webhook(event);
+    await webhook(event);
+    const alerts = sentTo('ops@store.test');
+    assert.equal(alerts.length, 1);
+    assert.match(alerts[0].subject, /amount mismatch/);
+    assert.ok(alerts[0].text.includes(body.reference));
+    assert.ok(!/buyer@example|Test Street|Test Buyer/.test(alerts[0].text + alerts[0].html));
+    assert.equal(sentTo('buyer@example.test').length, 0, 'the customer is not told an unpaid order is confirmed');
+  });
+
+  it('a provider failure never breaks the payment, and is retried', async () => {
+    email.memoryOutbox.length = 0;
+    email.failNextMemorySends({ ok: false, error: 'HTTP 503', retryable: true });
+    const { reference } = await paidOrder(2, 1);
+    assert.equal((await order(reference)).status, 'paid', 'the order is paid regardless');
+    let rows = await logFor(reference);
+    assert.deepEqual(rows.map((row) => [row.kind, row.status]), [['order_confirmation', 'failed']]);
+
+    email.failNextMemorySends(undefined);
+    assert.ok((await lib('email').retryFailedEmails(strapi)) >= 1);
+    rows = await logFor(reference);
+    assert.deepEqual(rows.map((row) => [row.status, row.attempts]), [['sent', 2]]);
+    assert.equal(sentTo('buyer@example.test').length, 1);
+  });
+
+  it('a permanent failure is abandoned, not retried forever', async () => {
+    email.failNextMemorySends({ ok: false, error: 'HTTP 422 invalid address', retryable: false });
+    const { reference } = await paidOrder(2, 1);
+    email.failNextMemorySends(undefined);
+    const rows = await logFor(reference);
+    assert.equal(rows[0].status, 'abandoned');
+    assert.equal(await lib('email').retryFailedEmails(strapi), 0);
+  });
+
+  it('does nothing at all when email is not configured', async () => {
+    const before = process.env.EMAIL_PROVIDER;
+    process.env.EMAIL_PROVIDER = '';
+    email.memoryOutbox.length = 0;
+    try {
+      const { reference } = await paidOrder(2, 1);
+      assert.equal((await order(reference)).status, 'paid');
+      assert.equal(email.memoryOutbox.length, 0);
+      assert.equal((await logFor(reference)).length, 0, 'no backlog is queued for later');
+    } finally {
+      process.env.EMAIL_PROVIDER = before;
+    }
+  });
+
+  it('the email log cannot be edited from the admin', async () => {
+    const row = await strapi.documents('api::email-log.email-log').findFirst({});
+    await assert.rejects(() => asAdmin(strapi, () => strapi.documents('api::email-log.email-log').update({ documentId: row.documentId, data: { status: 'sent' } })), /written by the system/);
+  });
+});
+
+describe('database integrity under concurrency', () => {
+  const integrity = lib('commerce/integrity');
+  const table = (uid) => {
+    const meta = strapi.db.metadata.get(uid);
+    const schema = strapi.db.getSchemaName?.();
+    const query = strapi.db.connection(meta.tableName);
+    return schema ? query.withSchema(schema) : query;
+  };
+
+  it('has real unique indexes for every idempotency key', async () => {
+    const statements = integrity.uniqueIndexStatements(strapi);
+    assert.equal(statements.length, integrity.UNIQUE_INDEXES.length);
+    const knex = strapi.db.connection;
+    const present =
+      ctx.dialect === 'postgres'
+        ? (await knex.raw('select indexname as name from pg_indexes where schemaname = current_schema()')).rows.map((row) => row.name)
+        : (await knex.raw("select name from sqlite_master where type = 'index'")).map((row) => row.name);
+    for (const statement of statements) assert.ok(present.includes(statement.name), `${statement.name} is missing`);
+    // Idempotent: a second boot changes nothing and does not fail.
+    await integrity.ensureUniqueIndexes(strapi);
+  });
+
+  it('the database itself refuses a duplicate payment event and a duplicate order reference', async () => {
+    const now = new Date();
+    const event = { document_id: 'dup-doc-1', provider: 'mock', event_id: 'evt_dup_constraint', event_type: 'x', created_at: now, updated_at: now };
+    await table('api::payment-event.payment-event').insert(event);
+    await assert.rejects(() => table('api::payment-event.payment-event').insert({ ...event, document_id: 'dup-doc-2' }), /unique|duplicate/i);
+
+    const { reference } = await paidOrder(2, 1);
+    await assert.rejects(
+      () => table('api::order.order').insert({ document_id: 'dup-order', reference, created_at: now, updated_at: now }),
+      /unique|duplicate/i,
+    );
+  });
+
+  it('ten simultaneous deliveries of one paid event fulfil the order once', async () => {
+    const email = lib('email/providers');
+    email.memoryOutbox.length = 0;
+    const p = await product({ price: 100 }, { stock: 5 });
+    const { body } = await checkout([{ sku: p.sku, quantity: 2 }]);
+    const paid = { id: `evt_storm_${body.reference}`, rawType: 'checkout.session.completed', kind: 'paid', orderReference: body.reference, paymentIntentId: 'pi_storm', amountMinor: 24000, currency: 'USD' };
+    const responses = await Promise.all(Array.from({ length: 10 }, () => webhook(paid)));
+    assert.ok(responses.every((response) => response.status === 200), JSON.stringify(responses.map((response) => response.status)));
+
+    assert.equal((await order(body.reference)).status, 'paid');
+    assert.deepEqual(await stockOf(p.sku), { onHand: 3, reserved: 0 }, 'two units left the shelf, once');
+    const logged = await strapi.documents('api::payment-event.payment-event').findMany({ filters: { eventId: paid.id } });
+    assert.equal(logged.length, 1);
+    const sales = await strapi.documents('api::inventory-movement.inventory-movement').findMany({ filters: { orderReference: body.reference, kind: 'sale' } });
+    assert.equal(sales.length, 1);
+    assert.equal(email.memoryOutbox.filter((message) => message.to === 'buyer@example.test').length, 1, 'one confirmation');
+  });
+
+  it('different events for the same payment, arriving together, still fulfil once', async () => {
+    const p = await product({ price: 100 }, { stock: 5 });
+    const { body } = await checkout([{ sku: p.sku, quantity: 1 }]);
+    const base = { rawType: 'checkout.session.completed', kind: 'paid', orderReference: body.reference, paymentIntentId: 'pi_twin', amountMinor: 14000, currency: 'USD' };
+    await Promise.all(Array.from({ length: 6 }, (_, n) => webhook({ ...base, id: `evt_twin_${body.reference}_${n}` })));
+    assert.equal((await order(body.reference)).status, 'paid');
+    assert.deepEqual(await stockOf(p.sku), { onHand: 4, reserved: 0 });
+    const sales = await strapi.documents('api::inventory-movement.inventory-movement').findMany({ filters: { orderReference: body.reference, kind: 'sale' } });
+    assert.equal(sales.length, 1);
+  });
+
+  it('several events for one processor refund, arriving together, refund the order once', async () => {
+    const { reference } = await paidOrder(3, 1);
+    const refund = { id: `re_race_${reference}`, amountMinor: 3000, currency: 'USD', status: 'succeeded' };
+    const responses = await Promise.all(
+      ['refund.created', 'charge.refunded', 'refund.updated', 'charge.refund.updated'].map((rawType, n) =>
+        webhook({ id: `evt_refund_race_${reference}_${n}`, rawType, kind: 'refund', orderReference: reference, refund }),
+      ),
+    );
+    assert.ok(responses.some((response) => response.status === 200));
+    const after = await order(reference);
+    assert.equal(Number(after.refundedTotal), 30, 'refunded once, not once per event');
+    const rows = await strapi.documents('api::refund.refund').findMany({ filters: { providerRefundId: refund.id } });
+    assert.equal(rows.length, 1);
+  });
+
+  it('many shoppers racing for the last three units: exactly three checkouts succeed', async () => {
+    const p = await product({}, { stock: 3 });
+    const results = await Promise.all(Array.from({ length: 12 }, () => checkout([{ sku: p.sku, quantity: 1 }])));
+    const won = results.filter((result) => result.status === 200);
+    const lost = results.filter((result) => result.status !== 200);
+    assert.equal(won.length, 3, JSON.stringify(results.map((result) => result.status)));
+    assert.ok(lost.every((result) => result.status === 409), JSON.stringify(lost.map((result) => [result.status, result.body?.error?.code])));
+    assert.deepEqual(await stockOf(p.sku), { onHand: 3, reserved: 3 });
+    assert.equal(new Set(won.map((result) => result.body.reference)).size, 3, 'three distinct references');
+  });
+
+  it('a payment and an expiry racing for the same order leave one consistent outcome', async () => {
+    const p = await product({}, { stock: 1 });
+    const { body } = await checkout([{ sku: p.sku, quantity: 1 }]);
+    await Promise.all([
+      webhook({ id: `evt_r_paid_${body.reference}`, rawType: 'checkout.session.completed', kind: 'paid', orderReference: body.reference, amountMinor: 9000, currency: 'USD' }),
+      webhook({ id: `evt_r_exp_${body.reference}`, rawType: 'checkout.session.expired', kind: 'expired', orderReference: body.reference }),
+    ]);
+    // The customer paid: whichever way round the two arrived, the order ends
+    // paid (a late payment reinstates a cancelled order) and the unit is sold
+    // exactly once.
+    assert.equal((await order(body.reference)).status, 'paid');
+    assert.deepEqual(await stockOf(p.sku), { onHand: 0, reserved: 0 });
+  });
+
+  it('every order state transition is enforced the same way on this database', async () => {
+    const { o } = await paidOrder(2, 1);
+    const move = (data) => asAdmin(strapi, () => strapi.documents('api::order.order').update({ documentId: o.documentId, data }));
+    await assert.rejects(() => move({ status: 'delivered' }), /cannot go from/);
+    await assert.rejects(() => move({ status: 'shipped' }), /cannot go from/);
+    for (const status of ['processing', 'awaiting_supplier', 'manufacturing', 'ready_to_ship']) await move({ status });
+    await assert.rejects(() => move({ status: 'shipped' }), /tracking number/);
+    await move({ status: 'shipped', trackingNumber: 'T-1' });
+    await assert.rejects(() => move({ status: 'processing' }), /cannot go from/);
+    await move({ status: 'delivered' });
+    await assert.rejects(() => move({ status: 'refunded' }), /Refund entry/);
+    const events = await strapi.documents('api::order-event.order-event').findMany({ filters: { orderReference: o.reference, kind: 'status_changed' }, sort: ['createdAt:asc'] });
+    assert.deepEqual(events.map((event) => event.toStatus), ['paid', 'processing', 'awaiting_supplier', 'manufacturing', 'ready_to_ship', 'shipped', 'delivered']);
   });
 });
