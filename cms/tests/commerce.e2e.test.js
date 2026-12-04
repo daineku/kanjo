@@ -962,11 +962,33 @@ describe('database integrity under concurrency', () => {
 
   it('many shoppers racing for the last three units: exactly three checkouts succeed', async () => {
     const p = await product({}, { stock: 3 });
-    const results = await Promise.all(Array.from({ length: 12 }, () => checkout([{ sku: p.sku, quantity: 1 }])));
+    // Every shopper holds the SAME, already-valid cart and shipping choice, so
+    // all twelve reach the reservation together. (Quoting inside the race
+    // would let a late shopper be turned away earlier, for a different reason,
+    // depending on timing.)
+    const items = [{ sku: p.sku, quantity: 1 }];
+    const quote = await api('POST', '/cart/quote', { items, country: 'US' });
+    const shippingOptionId = quote.body.shippingOptions[0].id;
+    const attempt = () =>
+      api('POST', '/checkout', {
+        items,
+        email: 'buyer@example.test',
+        address: ADDRESS,
+        shippingOptionId,
+        acceptTerms: true,
+        successUrl: 'http://localhost:3000/checkout/success',
+        cancelUrl: 'http://localhost:3000/checkout/cancelled',
+      });
+    const results = await Promise.all(Array.from({ length: 12 }, attempt));
     const won = results.filter((result) => result.status === 200);
     const lost = results.filter((result) => result.status !== 200);
-    assert.equal(won.length, 3, JSON.stringify(results.map((result) => result.status)));
-    assert.ok(lost.every((result) => result.status === 409), JSON.stringify(lost.map((result) => [result.status, result.body?.error?.code])));
+    assert.equal(won.length, 3, JSON.stringify(results.map((result) => [result.status, result.body?.error?.code])));
+    // Sold out under them, or the cart no longer matches what was shown:
+    // either way a conflict, never a server error and never a fourth sale.
+    assert.ok(
+      lost.every((result) => result.status === 409 && ['out_of_stock', 'cart_changed'].includes(result.body?.error?.code)),
+      JSON.stringify(lost.map((result) => [result.status, result.body?.error?.code])),
+    );
     assert.deepEqual(await stockOf(p.sku), { onHand: 3, reserved: 3 });
     assert.equal(new Set(won.map((result) => result.body.reference)).size, 3, 'three distinct references');
   });
