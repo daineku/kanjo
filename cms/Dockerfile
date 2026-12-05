@@ -37,7 +37,8 @@ COPY --from=build --chown=node:node /app/templates ./templates
 COPY --from=build --chown=node:node /app/tsconfig.json ./tsconfig.json
 # Strapi creates database/migrations at boot if it is missing, so it must exist
 # and be writable by the unprivileged user.
-RUN mkdir -p /app/.tmp /app/public/uploads /app/database/migrations \n  && chown -R node:node /app/.tmp /app/public /app/database
+RUN mkdir -p /app/.tmp /app/public/uploads /app/database/migrations \
+  && chown -R node:node /app/.tmp /app/public /app/database
 USER node
 EXPOSE 1337
 HEALTHCHECK --interval=30s --timeout=5s --start-period=90s --retries=3 \
