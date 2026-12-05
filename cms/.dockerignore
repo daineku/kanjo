@@ -1,0 +1,16 @@
+node_modules
+dist
+build
+.tmp
+.cache
+.strapi
+.env
+.env.*
+!.env.example
+tests
+*.log
+*.sqlite
+*.sqlite3
+*.dump
+public/uploads/*
+!public/uploads/.gitkeep
