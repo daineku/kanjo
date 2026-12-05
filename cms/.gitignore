@@ -130,3 +130,6 @@ dist
 build
 .strapi-updater.json
 .strapi-cloud.json
+# Deployment SQL is source, not a dump.
+!deploy/*.sql
+*.dump

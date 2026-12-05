@@ -1,6 +1,6 @@
 # Checks for every pull request and every push to main.
 #
-# Three independent jobs, so a failure names the part that broke:
+# Four independent jobs, so a failure names the part that broke:
 #
 #   site            the Next.js website: typecheck, lint, unit tests, production build
 #   cms             the Strapi commerce backend on SQLite: typecheck, every suite, admin build
@@ -104,3 +104,93 @@ jobs:
           cache-dependency-path: cms/package-lock.json
       - run: npm ci
       - run: npm run test:postgres
+
+  # The production container, built and then booted the way a host runs it:
+  # production mode, PostgreSQL, the least-privilege role from
+  # cms/deploy/provision-database.sql. Proves the image starts, that nobody can
+  # claim the first administrator account, and that a restart loses nothing.
+  cms-image:
+    name: CMS (production image)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: store_staging
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      PGPASSWORD: postgres
+      CMS: http://127.0.0.1:1337
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the image
+        run: docker build -t store-cms cms
+      - name: Provision the database with the least-privilege role
+        run: >
+          psql -h localhost -U postgres -d store_staging
+          -v cms_password="'ci-only-password'"
+          -f cms/deploy/provision-database.sql
+      - name: Write a throwaway environment (generated per run, not secrets)
+        run: |
+          r() { openssl rand -hex 24; }
+          {
+            echo "APP_KEYS=$(r),$(r)"
+            echo "API_TOKEN_SALT=$(r)"
+            echo "ADMIN_JWT_SECRET=$(r)"
+            echo "TRANSFER_TOKEN_SALT=$(r)"
+            echo "JWT_SECRET=$(r)"
+            echo "ENCRYPTION_KEY=$(r)"
+            echo "DATABASE_CLIENT=postgres"
+            echo "DATABASE_URL=postgres://store_cms:ci-only-password@localhost:5432/store_staging"
+            echo "DATABASE_SCHEMA=store"
+            echo "DATABASE_POOL_MIN=0"
+            echo "STOREFRONT_API_TOKEN=$(r)"
+            echo "STOREFRONT_ORIGIN=https://staging.example"
+          } > cms.env
+      - name: Boot in production mode with no administrator
+        run: |
+          docker run -d --name cms --network host --env-file cms.env store-cms
+          for i in $(seq 1 60); do
+            [ "$(curl -s -o /dev/null -w '%{http_code}' $CMS/_ready)" = 200 ] && exit 0
+            sleep 2
+          done
+          docker logs cms; exit 1
+      - name: Nobody can claim the first administrator account
+        run: |
+          code=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'content-type: application/json' \
+            -d '{"email":"x@example.com","firstname":"x","lastname":"x","password":"Passw0rdPassw0rd"}' $CMS/admin/register-admin)
+          echo "register-admin -> $code"; [ "$code" = 403 ]
+          [ "$(psql -h localhost -U postgres -d store_staging -Atc 'select count(*) from store.admin_users')" = 0 ]
+      - name: The storefront API is closed without its token and open with it
+        run: |
+          [ "$(curl -s -o /dev/null -w '%{http_code}' $CMS/api/storefront/catalog)" = 403 ]
+          token=$(grep ^STOREFRONT_API_TOKEN= cms.env | cut -d= -f2)
+          [ "$(curl -s -o /dev/null -w '%{http_code}' -H "authorization: Bearer $token" $CMS/api/storefront/catalog)" = 200 ]
+      - name: Restart with a host-supplied administrator; data survives
+        run: |
+          ready() { for i in $(seq 1 60); do [ "$(curl -s -o /dev/null -w '%{http_code}' $CMS/_ready)" = 200 ] && return 0; sleep 2; done; docker logs cms; return 1; }
+          admins() { psql -h localhost -U postgres -d store_staging -Atc 'select count(*) from store.admin_users'; }
+          docker rm -f cms
+          echo "ADMIN_BOOTSTRAP_EMAIL=owner@staging.example" >> cms.env
+          echo "ADMIN_BOOTSTRAP_PASSWORD=Ci$(openssl rand -hex 12)" >> cms.env
+          docker run -d --name cms --network host --env-file cms.env store-cms
+          ready
+          [ "$(admins)" = 1 ]
+          docker restart cms
+          ready
+          [ "$(admins)" = 1 ]
+      - name: Everything is in the store schema, with its money indexes
+        run: |
+          [ "$(psql -h localhost -U postgres -d store_staging -Atc "select count(*) from pg_tables where schemaname = 'public'")" = 0 ]
+          [ "$(psql -h localhost -U postgres -d store_staging -Atc "select count(*) from pg_indexes where schemaname = 'store' and indexname like 'store_uq_%'")" = 7 ]
+      - name: Container log
+        if: always()
+        run: docker logs cms 2>&1 | tail -60

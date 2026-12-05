@@ -62,9 +62,13 @@ and is listed as a blocker.
 
    Leave Stripe and TikTok variables **unset** until their accounts exist.
 5. **First boot** seeds categories, vehicles, settings, disabled shipping zones
-   and draft policies. Open `https://<cms-domain>/admin`, create the owner's
-   Super Admin account **immediately** (the first visitor to an empty admin
-   creates it), then invite the partner with the *Fulfillment Partner* role.
+   and draft policies. In production mode nobody can register through the
+   admin page: the process creates the owner's Super Admin from
+   `ADMIN_BOOTSTRAP_EMAIL` and `ADMIN_BOOTSTRAP_PASSWORD` on the host. Sign in
+   at `https://<cms-domain>/admin`, change the password, remove both
+   variables, then invite the partner with the *Fulfillment Partner* role.
+   The container image, health check, database role and backups are in
+   [STAGING.md](STAGING.md).
 
 ## Website — enabling the store
 

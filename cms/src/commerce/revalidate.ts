@@ -28,7 +28,14 @@ export function requestRevalidation(strapi: Core.Strapi, tags: string[]) {
     pending.clear();
     fetch(target.url, {
       method: 'POST',
-      headers: { authorization: `Bearer ${target.secret}`, 'content-type': 'application/json' },
+      headers: {
+        authorization: `Bearer ${target.secret}`,
+        'content-type': 'application/json',
+        ...(target.bypass ? { 'x-vercel-protection-bypass': target.bypass } : {}),
+      },
+      // A protection page answers with a redirect to a login; following it
+      // would report success for a request that never reached the site.
+      redirect: 'manual',
       body,
       signal: AbortSignal.timeout(5000),
     })

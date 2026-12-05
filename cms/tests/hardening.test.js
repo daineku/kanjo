@@ -303,3 +303,43 @@ describe('store name', () => {
     assert.equal(storeName({ STORE_NAME: ' Another Name ' }), 'Another Name');
   });
 });
+
+describe('first administrator', () => {
+  const { adminBootstrapFromEnv, openAdminRegistrationAllowed } = lib('commerce/operations');
+
+  it('open self-registration is a development convenience only', () => {
+    assert.equal(openAdminRegistrationAllowed({ NODE_ENV: 'production' }), false);
+    assert.equal(openAdminRegistrationAllowed({ NODE_ENV: 'development' }), true);
+    assert.equal(openAdminRegistrationAllowed({}), true);
+  });
+
+  it('creates an account only from a complete, strong pair', () => {
+    assert.deepEqual(adminBootstrapFromEnv({}), { kind: 'none' });
+    assert.equal(adminBootstrapFromEnv({ ADMIN_BOOTSTRAP_EMAIL: 'owner@shop.example' }).kind, 'invalid');
+    assert.equal(adminBootstrapFromEnv({ ADMIN_BOOTSTRAP_PASSWORD: 'Abcdefghijk12' }).kind, 'invalid');
+    assert.equal(adminBootstrapFromEnv({ ADMIN_BOOTSTRAP_EMAIL: 'not-an-email', ADMIN_BOOTSTRAP_PASSWORD: 'Abcdefghijk12' }).kind, 'invalid');
+    for (const weak of ['Short1Aa', 'alllowercase123', 'ALLUPPERCASE123', 'NoDigitsInThisOne']) {
+      assert.equal(adminBootstrapFromEnv({ ADMIN_BOOTSTRAP_EMAIL: 'owner@shop.example', ADMIN_BOOTSTRAP_PASSWORD: weak }).kind, 'invalid', weak);
+    }
+    assert.deepEqual(
+      adminBootstrapFromEnv({ ADMIN_BOOTSTRAP_EMAIL: ' Owner@Shop.Example ', ADMIN_BOOTSTRAP_PASSWORD: 'Abcdefghijk12' }),
+      { kind: 'create', email: 'owner@shop.example', password: 'Abcdefghijk12' },
+    );
+  });
+
+  it('never puts the password in its refusal', () => {
+    const result = adminBootstrapFromEnv({ ADMIN_BOOTSTRAP_EMAIL: 'owner@shop.example', ADMIN_BOOTSTRAP_PASSWORD: 'weaksecret' });
+    assert.equal(result.kind, 'invalid');
+    assert.ok(!result.reason.includes('weaksecret'));
+  });
+});
+
+describe('cache refresh through deployment protection', () => {
+  const { revalidateTarget } = lib('commerce/config');
+  const base = { STOREFRONT_REVALIDATE_URL: 'https://shop.example/api/store/revalidate', STOREFRONT_REVALIDATE_SECRET: 's' };
+
+  it('sends a bypass only when one is configured', () => {
+    assert.deepEqual(revalidateTarget(base), { url: base.STOREFRONT_REVALIDATE_URL, secret: 's' });
+    assert.equal(revalidateTarget({ ...base, STOREFRONT_PROTECTION_BYPASS: ' token ' }).bypass, 'token');
+  });
+});

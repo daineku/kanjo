@@ -129,14 +129,20 @@ export function storefrontToken(env: Env): string | undefined {
   return token.length >= 32 ? token : undefined;
 }
 
-export type RevalidateTarget = { url: string; secret: string };
+/**
+ * `bypass` is for a staging site behind a host's deployment protection (Vercel's
+ * "Protection Bypass for Automation"): without it the protection answers the
+ * CMS's request with a login redirect and the cache is never refreshed.
+ */
+export type RevalidateTarget = { url: string; secret: string; bypass?: string };
 
 export function revalidateTarget(env: Env): RevalidateTarget | undefined {
   const url = (env.STOREFRONT_REVALIDATE_URL ?? '').trim();
   const secret = (env.STOREFRONT_REVALIDATE_SECRET ?? '').trim();
   if (!url || !secret) return undefined;
   if (!/^https?:\/\//.test(url)) return undefined;
-  return { url, secret };
+  const bypass = (env.STOREFRONT_PROTECTION_BYPASS ?? '').trim();
+  return bypass ? { url, secret, bypass } : { url, secret };
 }
 
 /** The CMS's own public origin, for turning `/uploads/x.jpg` into an absolute URL. */

@@ -2,6 +2,7 @@ import type { Core } from '@strapi/strapi';
 
 import { computeAnalytics } from './commerce/analytics';
 import { registerGuards } from './commerce/guards';
+import { ensureFirstAdmin, registerOperations } from './commerce/operations';
 import { ensureRoles } from './commerce/roles';
 import { importerOps } from './importer';
 import { seedStructure } from './seed/structure';
@@ -21,6 +22,8 @@ import { tikTokOps } from './tiktok';
 export default {
   register({ strapi }: { strapi: Core.Strapi }) {
     registerGuards(strapi);
+    // Closes first-admin self-registration in production and adds /_ready.
+    registerOperations(strapi);
     // The kanjo-ops admin plugin's plain-JS server reaches the compiled app
     // code through this one handle (src/plugins/kanjo-ops/server).
     (strapi as any).kanjo = { analytics: computeAnalytics, importer: importerOps, tiktok: tikTokOps };
@@ -43,6 +46,9 @@ export default {
       const { audit } = await import('./commerce/audit');
       await audit(strapi, { action: 'roles.fulfillment_revoked', summary: 'Fulfillment Partner permissions did not match their definition and were revoked at boot.' });
     }
+    // The first Super Admin comes from the host's environment, never from
+    // whoever reaches the admin URL first. See commerce/operations.ts.
+    await ensureFirstAdmin(strapi);
     const { reportStartupConfiguration } = await import('./commerce/startup');
     reportStartupConfiguration(strapi);
   },
