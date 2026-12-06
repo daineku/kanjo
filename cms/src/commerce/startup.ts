@@ -1,7 +1,7 @@
 import type { Core } from '@strapi/strapi';
 
 import { emailConfigFromEnv } from '../email/config';
-import { checkoutConfigIssue, env, isProduction, paymentModeFromEnv, storefrontOrigin, storefrontToken } from './config';
+import { checkoutConfigIssue, env, isProduction, mediaConfigFromEnv, paymentModeFromEnv, storefrontOrigin, storefrontToken } from './config';
 
 /**
  * One line in the boot log saying what this process will and will not do.
@@ -16,6 +16,7 @@ export function startupReport(e = env()): { summary: string; warnings: string[];
   const mode = paymentModeFromEnv(e);
   const issue = checkoutConfigIssue(e);
   const email = emailConfigFromEnv(e);
+  const media = mediaConfigFromEnv(e);
 
   const summary = [
     `storefront API: ${storefrontToken(e) ? 'token set' : 'CLOSED (no STOREFRONT_API_TOKEN)'}`,
@@ -25,6 +26,7 @@ export function startupReport(e = env()): { summary: string; warnings: string[];
       : `payments: ${mode.kind}, ${mode.testMode ? 'TEST mode' : 'LIVE mode'}`,
     `checkout: ${issue ? `closed (${issue})` : 'open when the owner enables it'}`,
     `email: ${email.enabled ? `${email.provider}, from ${email.from}` : `off (${email.reason})`}`,
+    `media: ${media.kind === 'r2' ? `bucket ${media.bucket}` : media.kind === 'local' ? 'LOCAL DISK' : `INVALID (${media.reason})`}`,
   ].join(' | ');
 
   const warnings: string[] = [];
@@ -37,6 +39,11 @@ export function startupReport(e = env()): { summary: string; warnings: string[];
   if (production && mode.kind !== 'disabled' && !storefrontOrigin(e)) {
     errors.push(
       'Payment credentials are configured but STOREFRONT_ORIGIN is missing or invalid. Checkout stays CLOSED until it is a bare https origin.',
+    );
+  }
+  if (production && media.kind === 'local') {
+    warnings.push(
+      'Uploaded images are stored on this container\'s own disk (public/uploads). They are lost when the container is replaced unless a persistent volume is mounted there. Configure the R2_* variables for production.',
     );
   }
   return { summary, warnings, errors };

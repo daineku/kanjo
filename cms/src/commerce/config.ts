@@ -152,4 +152,71 @@ export function publicOrigin(env: Env): string {
   return `http://localhost:${env.PORT || 1337}`;
 }
 
+export type MediaConfig =
+  | { kind: 'local' }
+  | { kind: 'invalid'; reason: string }
+  | { kind: 'r2'; bucket: string; baseUrl: string; accountId: string; accessKeyId: string; secretAccessKey: string };
+
+/**
+ * Where uploaded images are stored.
+ *
+ * Nothing configured means the container's own disk (`public/uploads`), which
+ * is lost whenever the container is replaced unless a volume is mounted there.
+ * A bucket that is only PARTLY configured is refused outright: falling back to
+ * local disk silently would look like it works until the first redeploy.
+ */
+export function mediaConfigFromEnv(env: Env): MediaConfig {
+  const value = (name: string) => (env[name] ?? '').trim();
+  const names = ['R2_BUCKET_NAME', 'R2_ACCOUNT_ID', 'R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY', 'R2_PUBLIC_BASE_URL'];
+  const set = names.filter((name) => value(name));
+  if (set.length === 0) return { kind: 'local' };
+  const missing = names.filter((name) => !value(name));
+  if (missing.length > 0) return { kind: 'invalid', reason: `media bucket is partly configured; missing ${missing.join(', ')}` };
+  const baseUrl = value('R2_PUBLIC_BASE_URL').replace(/\/+$/, '');
+  let parsed: URL;
+  try {
+    parsed = new URL(baseUrl);
+  } catch {
+    return { kind: 'invalid', reason: 'R2_PUBLIC_BASE_URL is not a URL' };
+  }
+  if (parsed.protocol !== 'https:') return { kind: 'invalid', reason: 'R2_PUBLIC_BASE_URL must be https' };
+  if (!/^[a-f0-9]{32}$/i.test(value('R2_ACCOUNT_ID'))) return { kind: 'invalid', reason: 'R2_ACCOUNT_ID is not a Cloudflare account id' };
+  return { kind: 'r2', bucket: value('R2_BUCKET_NAME'), baseUrl, accountId: value('R2_ACCOUNT_ID'), accessKeyId: value('R2_ACCESS_KEY_ID'), secretAccessKey: value('R2_SECRET_ACCESS_KEY') };
+}
+
+/**
+ * The certificate authority that signed the database server's certificate.
+ *
+ * A managed PostgreSQL (Supabase among them) signs with its own CA, which is
+ * not in Node's trust store. Without it a verified TLS connection fails, and
+ * the tempting fix — switching verification off — accepts any server at all.
+ * So the CA is supplied and verification stays on:
+ *
+ *   DATABASE_SSL_CA_FILE   path to the downloaded .crt / .pem
+ *   DATABASE_SSL_CA        the PEM itself (real or escaped newlines), or the
+ *                          PEM base64-encoded, for hosts that only offer
+ *                          single-line variables
+ *
+ * Returns undefined when neither is set; throws when one is set but unusable.
+ */
+export function databaseCaFromEnv(env: Env, readFile: (path: string) => string): string | undefined {
+  const file = (env.DATABASE_SSL_CA_FILE ?? '').trim();
+  const inline = (env.DATABASE_SSL_CA ?? '').trim();
+  let pem: string | undefined;
+  if (file) {
+    try {
+      pem = readFile(file);
+    } catch {
+      throw new Error('DATABASE_SSL_CA_FILE cannot be read.');
+    }
+  } else if (inline) {
+    pem = inline.includes('-----BEGIN') ? inline.replace(/\\n/g, '\n') : Buffer.from(inline, 'base64').toString('utf8');
+  }
+  if (pem === undefined) return undefined;
+  if (!/-----BEGIN CERTIFICATE-----[\s\S]+-----END CERTIFICATE-----/.test(pem)) {
+    throw new Error('The database CA (DATABASE_SSL_CA / DATABASE_SSL_CA_FILE) is not a PEM certificate.');
+  }
+  return pem;
+}
+
 export const env = (): Env => process.env as Env;

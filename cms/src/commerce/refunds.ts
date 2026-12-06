@@ -13,8 +13,9 @@ import { CommerceError } from './util';
  * Refunds.
  *
  * An operator creates a `refund` entry (amount, reason, restock?) against an
- * order in the admin. The guard in ./guards.ts routes that creation here, so
- * the money moves BEFORE the entry is accepted:
+ * order in the admin. The guard in ./guards.ts routes that creation here
+ * (`createRefundFromAdmin`), which asks the processor and then writes the
+ * refund row and the order's new totals in ONE transaction:
  *
  *   - the amount is checked against what is still refundable;
  *   - the processor is asked, with an idempotency key derived from the order
@@ -24,14 +25,28 @@ import { CommerceError } from './util';
  *
  * Refunds made directly in the Stripe dashboard arrive by webhook
  * (`syncRefundFromProvider`) and are recorded the same way, once.
+ *
+ * ── ONE REFUND, ONE DEDUCTION ───────────────────────────────────────────────
+ *
+ * The processor announces every refund by webhook, including the ones this
+ * code asked for, and that webhook can arrive before the admin request has
+ * finished. Both paths therefore do the same thing: insert the refund row —
+ * `provider_refund_id` is unique in the database — and change the order in
+ * the same transaction. Whichever path inserts first owns the deduction; the
+ * other finds the row and takes nothing off the order.
  */
 
 export const REFUND_UID = 'api::refund.refund';
 
-export async function processRefundRequest(
-  strapi: Core.Strapi,
-  data: { order?: any; amount?: unknown; reason?: string; restock?: boolean; note?: string },
-): Promise<Record<string, unknown>> {
+type RefundRequest = { order?: any; amount?: unknown; reason?: string; restock?: boolean; note?: string };
+
+/**
+ * Creates a refund asked for in the admin and returns the stored record.
+ * The caller (the Document Service guard) returns it INSTEAD of letting the
+ * default creation run, so the row is written here, atomically with the order.
+ */
+export async function createRefundFromAdmin(strapi: Core.Strapi, data: RefundRequest): Promise<any> {
+  const requestedBy = actorName(strapi);
   const orderId = extractDocumentId(data.order);
   if (!orderId) throw new CommerceError('validation_failed', 'Choose the order to refund.');
   const order: any = await strapi.documents(ORDER_UID as any).findOne({ documentId: orderId, populate: { items: true } } as any);
@@ -75,12 +90,51 @@ export async function processRefundRequest(
   }
 
   const refundKey = providerRefundId ?? `${refundedMinor}-${amountMinor}`;
+  const restock = Boolean(data.restock);
+  const rowData = {
+    order: { connect: [order.documentId] },
+    amount: fromMinor(amountMinor),
+    reason: data.reason ?? 'requested_by_customer',
+    restock,
+    note: data.note,
+    status,
+    providerRefundId,
+    failureMessage,
+    requestedBy,
+  };
+
+  let row: any;
   if (status !== 'failed') {
-    await applyRefundToOrder(strapi, order, amountMinor, Boolean(data.restock), data.note);
+    try {
+      row = await runAsSystem('refund', () =>
+        strapi.db.transaction(async () => {
+          const created = await strapi.documents(REFUND_UID as any).create({ data: rowData as any });
+          await applyRefundToOrder(strapi, order, amountMinor, restock, data.note);
+          return created;
+        }),
+      );
+    } catch (error) {
+      // The processor's webhook for this very refund got there first: it wrote
+      // the row and took the amount off the order. Do not take it off again;
+      // complete that record with what the operator asked for.
+      const existing: any = providerRefundId
+        ? await strapi.documents(REFUND_UID as any).findFirst({ filters: { providerRefundId } } as any)
+        : null;
+      if (!existing) throw error;
+      row = await runAsSystem('refund', async () => {
+        const updated = await strapi.documents(REFUND_UID as any).update({
+          documentId: existing.documentId,
+          data: { reason: rowData.reason, restock, note: data.note, requestedBy } as any,
+        });
+        if (restock) await strapi.db.transaction(({ trx }) => restockOrder(strapi, trx, order, data.note));
+        return updated;
+      });
+    }
     // Only once the money has actually moved. A refund still "processing" is
     // confirmed to the customer when the processor reports it succeeded.
     if (status === 'succeeded') await notifyRefunded(strapi, order.reference, { amount: fromMinor(amountMinor), refundKey });
   } else {
+    row = await runAsSystem('refund', () => strapi.documents(REFUND_UID as any).create({ data: rowData as any }));
     await addEvent(strapi, order, { kind: 'refund', message: `Refund of ${fromMinor(amountMinor)} ${order.currency} FAILED: ${failureMessage ?? 'unknown error'}` });
     await alertAdmins(strapi, { kind: 'refund.failed', orderReference: order.reference, message: `A refund of ${fromMinor(amountMinor)} ${order.currency} was refused by the payment processor: ${failureMessage ?? 'unknown error'}. No money moved.`, eventKey: `${order.reference}:${refundKey}` });
   }
@@ -90,18 +144,17 @@ export async function processRefundRequest(
     subjectType: 'order',
     subjectId: order.reference,
     summary: `${status} refund of ${fromMinor(amountMinor)} ${order.currency}`,
-    data: { providerRefundId, reason: data.reason, restock: Boolean(data.restock) },
+    data: { providerRefundId, reason: data.reason, restock, requestedBy },
   });
 
-  return {
-    ...data,
-    order: { connect: [order.documentId] },
-    amount: fromMinor(amountMinor),
-    status,
-    providerRefundId,
-    failureMessage,
-    requestedBy: actorName(strapi),
-  };
+  return row;
+}
+
+async function restockOrder(strapi: Core.Strapi, trx: any, order: any, note?: string) {
+  for (const item of order.items ?? []) {
+    if (item.fulfilmentType !== 'in_stock') continue;
+    await addStock(strapi, trx, item.sku, item.quantity, 'return', { orderReference: order.reference, channel: 'manual', note: note ?? 'Restocked on refund' });
+  }
 }
 
 async function applyRefundToOrder(strapi: Core.Strapi, order: any, amountMinor: number, restock: boolean, note?: string) {
@@ -125,12 +178,7 @@ async function applyRefundToOrder(strapi: Core.Strapi, order: any, amountMinor: 
           updated_at: new Date(),
         });
 
-      if (restock) {
-        for (const item of order.items ?? []) {
-          if (item.fulfilmentType !== 'in_stock') continue;
-          await addStock(strapi, trx, item.sku, item.quantity, 'return', { orderReference: order.reference, channel: 'manual', note: note ?? 'Restocked on refund' });
-        }
-      }
+      if (restock) await restockOrder(strapi, trx, order, note);
       await addEvent(strapi, order, {
         kind: 'refund',
         message: `Refunded ${fromMinor(amountMinor)} ${order.currency}${restock ? ' (restocked)' : ''}.`,

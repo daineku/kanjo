@@ -393,6 +393,19 @@ export async function fetchFee(strapi: Core.Strapi, reference: string): Promise<
 
 const EVENT_LOG = 'api::payment-event.payment-event';
 
+export const STALE_EVENT_MS = 2 * 60 * 1000;
+
+/** Claims an event stuck in `processing`. The conditional UPDATE lets one caller through. */
+async function takeOverStaleEvent(strapi: Core.Strapi, eventId: string): Promise<boolean> {
+  const table = (strapi.db as any).metadata.get(EVENT_LOG).tableName;
+  const claimed = await (strapi.db as any)
+    .getConnection(table)
+    .where({ event_id: eventId, outcome: 'processing' })
+    .andWhere('updated_at', '<', new Date(Date.now() - STALE_EVENT_MS))
+    .update({ updated_at: new Date() });
+  return Number(claimed) > 0;
+}
+
 /**
  * Processes one verified payment event. Returns a short outcome for the log.
  * Throws only on an unexpected failure — the controller then answers 500 and
@@ -422,8 +435,21 @@ export async function handlePaymentEvent(strapi: Core.Strapi, providerId: 'strip
     });
   } catch {
     const existing: any = await strapi.documents(EVENT_LOG as any).findFirst({ filters: { eventId: event.id } } as any);
-    // A previous attempt that FAILED is retried; anything else is a duplicate.
-    if (!existing || existing.outcome !== 'failed') return 'duplicate';
+    if (!existing) return 'duplicate';
+    if (existing.outcome === 'processing') {
+      // Another delivery of this event is being handled right now, or one
+      // started and the process died before it finished. Answering 2xx here
+      // would tell the processor the event is done and it would never be
+      // sent again, leaving a charged customer with an unpaid order. So: take
+      // over an attempt that has been silent for two minutes; otherwise ask
+      // the processor to send it again later.
+      if (!(await takeOverStaleEvent(strapi, event.id))) {
+        throw new CommerceError('event_in_progress', 'This event is still being processed. Send it again later.', 409);
+      }
+    } else if (existing.outcome !== 'failed') {
+      // Processed or ignored: a genuine duplicate. A FAILED attempt is retried.
+      return 'duplicate';
+    }
     logEntry = existing;
   }
 

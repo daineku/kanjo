@@ -2,7 +2,7 @@ import type { Core } from '@strapi/strapi';
 
 import { computeAnalytics } from './commerce/analytics';
 import { registerGuards } from './commerce/guards';
-import { ensureFirstAdmin, registerOperations } from './commerce/operations';
+import { auditAdministration, closePublicRegistration, ensureFirstAdmin, registerOperations } from './commerce/operations';
 import { ensureRoles } from './commerce/roles';
 import { importerOps } from './importer';
 import { seedStructure } from './seed/structure';
@@ -48,6 +48,8 @@ export default {
     }
     // The first Super Admin comes from the host's environment, never from
     // whoever reaches the admin URL first. See commerce/operations.ts.
+    await closePublicRegistration(strapi);
+    auditAdministration(strapi);
     await ensureFirstAdmin(strapi);
     const { reportStartupConfiguration } = await import('./commerce/startup');
     reportStartupConfiguration(strapi);

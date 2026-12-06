@@ -160,7 +160,7 @@ export default {
       const reference = String(body.reference ?? '').trim().toUpperCase().slice(0, 40);
       // A valid token is proof, not a guess: only email attempts are counted
       // against the order.
-      if (reference && !body.token) limit(ctx, 'lookup-order', reference);
+      if (reference && (body.email || !body.token)) limit(ctx, 'lookup-order', reference);
       return { order: await lookupOrder(strapi, body) };
     });
   },
@@ -237,6 +237,14 @@ export default {
       strapi.log.info(`[webhook] ${event.rawType} ${event.id}: ${outcome}`);
       ctx.body = { received: true };
     } catch (error) {
+      if (error instanceof CommerceError && error.status === 409) {
+        // Not a failure: another delivery of the same event is in flight. A
+        // non-2xx answer makes the processor deliver it again later.
+        strapi.log.info(`[webhook] ${event.rawType} ${event.id}: in progress, asked the processor to retry`);
+        ctx.status = 409;
+        ctx.body = { received: false };
+        return;
+      }
       strapi.log.error(`[webhook] ${event.rawType} ${event.id} failed: ${(error as Error).message}`);
       ctx.status = 500;
       ctx.body = { received: false };

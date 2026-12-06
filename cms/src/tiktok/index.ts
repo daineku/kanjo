@@ -72,6 +72,13 @@ export const tikTokOps = {
       return { ok: false as const, message: 'The authorization link expired or was not issued by this server. Start again from the admin.' };
     }
     if (!input.code) return { ok: false as const, message: 'TikTok did not return an authorization code.' };
+    // The callback is public. While a shop is connected it must not be
+    // possible to swap it for another one with a still-valid link: the owner
+    // disconnects first, in the admin.
+    if ((await describeConnection(strapi)).status === 'connected') {
+      await audit(strapi, { action: 'tiktok.authorization_refused', actor: 'seller-authorization', subjectType: 'tiktok-connection', summary: 'An authorization callback arrived while a shop was already connected and was refused.' });
+      return { ok: false as const, message: 'A TikTok shop is already connected. Disconnect it in the admin before authorizing another.' };
+    }
     try {
       const connection = await completeAuthorization(strapi, input.code);
       await audit(strapi, {

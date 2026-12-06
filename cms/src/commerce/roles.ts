@@ -37,8 +37,14 @@ type Permission = { action: string; subject: string; properties?: { fields?: str
 const read = (subject: string, fields?: string[]): Permission => ({ action: `${CM}.read`, subject, ...(fields ? { properties: { fields } } : {}) });
 const update = (subject: string, fields: string[]): Permission => ({ action: `${CM}.update`, subject, properties: { fields } });
 
+const ORDER_ITEM_READ = [
+  'productDocumentId', 'productSlug', 'productName', 'sku', 'variantLabel', 'categoryName', 'quantity',
+  'unitPrice', 'listUnitPrice', 'lineTotal', 'fulfilmentType', 'weightGrams', 'hsCode', 'countryOfOrigin', 'externalLineId',
+];
 const ORDER_READ = [
-  'reference', 'status', 'channel', 'customerName', 'shippingAddress', 'items', 'currency', 'total',
+  'reference', 'status', 'channel', 'customerName', 'shippingAddress', 'currency', 'total',
+  // The order lines WITHOUT `unitCostEstimate`: what to pick and pack, not the margin.
+  ...ORDER_ITEM_READ.map((field) => `items.${field}`),
   'shippingCarrier', 'shippingService', 'incoterm', 'shippingZoneCode', 'trackingNumber', 'trackingUrl',
   'shippedAt', 'deliveredAt', 'shippingCostActual', 'totalWeightGrams', 'customerNote', 'internalNotes',
   'placedAt', 'paidAt', 'paymentStatus', 'isTest', 'events',
@@ -55,7 +61,8 @@ const PRODUCT_UPDATE = ['weightGrams', 'lengthMm', 'widthMm', 'heightMm', 'shipp
 export const FULFILLMENT_PERMISSIONS: Permission[] = [
   read('api::order.order', ORDER_READ),
   update('api::order.order', ORDER_UPDATE),
-  read('api::order-event.order-event'),
+  // Not `data` (payment identifiers) and not `actor` (other staff's addresses).
+  read('api::order-event.order-event', ['order', 'orderReference', 'kind', 'fromStatus', 'toStatus', 'message']),
   read('api::inventory-item.inventory-item'),
   update('api::inventory-item.inventory-item', ['onHand', 'lowStockThreshold', 'location', 'stockVerifiedAt', 'notes']),
   read('api::inventory-movement.inventory-movement'),
@@ -85,8 +92,9 @@ type StoredPermission = { action?: string; subject?: string | null; properties?:
  * useful and is only reported; a permission that is EXTRA — another action,
  * another content type, a field outside the list, or a field list that came
  * back empty and therefore means "every field" — is a privilege the definition
- * never granted. A nested path (`shippingAddress.city`) is judged by its
- * top-level field.
+ * never granted. A nested path (`shippingAddress.city`) is covered by its
+ * granted parent; a parent (`items`) is NOT covered by a granted child
+ * (`items.sku`).
  */
 export function unsafePermissions(expected: Permission[], actual: StoredPermission[]): string[] {
   const problems: string[] = [];
@@ -104,7 +112,11 @@ export function unsafePermissions(expected: Permission[], actual: StoredPermissi
       problems.push(`${label} is not restricted to a field list`);
       continue;
     }
-    const extra = fields.filter((field) => !allowed.includes(String(field).split('.')[0]!));
+    // A stored path is covered when it IS a granted field or lies under one
+    // (`shippingAddress.city` under `shippingAddress`). A parent of a granted
+    // path is not: `items` would expose every line field, cost included.
+    const covered = (field: string) => allowed.some((granted) => field === granted || field.startsWith(`${granted}.`));
+    const extra = fields.map(String).filter((field) => !covered(field));
     if (extra.length > 0) problems.push(`${label} exposes extra fields: ${extra.join(', ')}`);
   }
   return problems;

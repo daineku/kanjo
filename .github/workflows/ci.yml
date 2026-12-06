@@ -2,14 +2,21 @@
 #
 # Four independent jobs, so a failure names the part that broke:
 #
-#   site            the Next.js website: typecheck, lint, unit tests, production build
+#   site            the Next.js website: secret scan, typecheck, lint, unit tests, production build
 #   cms             the Strapi commerce backend on SQLite: typecheck, every suite, admin build
-#   cms-postgres    the commerce end-to-end suite on PostgreSQL, the production database
+#   cms-postgres    on PostgreSQL 17: the commerce end-to-end suite (constraints,
+#                   concurrency, refunds), database provisioning by both supported
+#                   paths as a non-superuser administrator, and the backup and
+#                   restore rehearsal
+#   cms-image       the production container, built and then operated: memory and
+#                   CPU limits, closed first-admin registration, graceful stop,
+#                   an upload, a backup, damage, a restore, a REPLACEMENT
+#                   container, and the financial indexes after all of it
 #
-# Nothing here deploys, and nothing here holds a secret: the payment provider is
-# the mock, email is captured in memory, and the database is a service container
-# that exists for the length of the job. Deployment stays with Vercel's Git
-# integration, exactly as before.
+# Nothing here deploys, contacts a cloud service or holds a secret: the payment
+# provider is the mock, email is captured in memory, and every database is a
+# container that exists for the length of the job. Deployment stays with
+# Vercel's Git integration, exactly as before.
 
 name: CI
 
@@ -38,6 +45,9 @@ jobs:
           cache: npm
           cache-dependency-path: package-lock.json
       - run: npm ci
+      # The repository is public: nothing shaped like a credential may be tracked.
+      - name: Secret scan
+        run: node scripts/scan-secrets.mjs --self-test && node scripts/scan-secrets.mjs
       # typecheck + lint + unit tests + production build, with no environment:
       # the store is off and the content source is the repository's own files.
       - run: npm run check
@@ -103,94 +113,47 @@ jobs:
           cache: npm
           cache-dependency-path: cms/package-lock.json
       - run: npm ci
+      # pg_dump refuses a server newer than itself, and the runner ships an older
+      # client than the database under test.
+      - name: PostgreSQL 17 client tools
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg-17.list >/dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client-17
+          echo /usr/lib/postgresql/17/bin >> "$GITHUB_PATH"
+          /usr/lib/postgresql/17/bin/pg_dump --version
+      # commerce end-to-end + provisioning (psql and SQL Editor paths) + backup/restore rehearsal
       - run: npm run test:postgres
 
-  # The production container, built and then booted the way a host runs it:
-  # production mode, PostgreSQL, the least-privilege role from
-  # cms/deploy/provision-database.sql. Proves the image starts, that nobody can
-  # claim the first administrator account, and that a restart loses nothing.
+  # The production container, operated the way a host and an operator would.
+  # One script does it, so the same rehearsal runs on a laptop:
+  # cms/deploy/rehearse-container.sh.
   cms-image:
     name: CMS (production image)
     runs-on: ubuntu-latest
-    timeout-minutes: 25
-    services:
-      postgres:
-        image: postgres:17
-        env:
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: store_staging
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 20
-    env:
-      PGPASSWORD: postgres
-      CMS: http://127.0.0.1:1337
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - name: Build the image
-        run: docker build -t store-cms cms
-      - name: Provision the database with the least-privilege role
-        run: >
-          psql -h localhost -U postgres -d store_staging
-          -v cms_password="'ci-only-password'"
-          -f cms/deploy/provision-database.sql
-      - name: Write a throwaway environment (generated per run, not secrets)
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      # pg_dump refuses a server newer than itself, and the runner ships an older
+      # client than the database under test.
+      - name: PostgreSQL 17 client tools
         run: |
-          r() { openssl rand -hex 24; }
-          {
-            echo "APP_KEYS=$(r),$(r)"
-            echo "API_TOKEN_SALT=$(r)"
-            echo "ADMIN_JWT_SECRET=$(r)"
-            echo "TRANSFER_TOKEN_SALT=$(r)"
-            echo "JWT_SECRET=$(r)"
-            echo "ENCRYPTION_KEY=$(r)"
-            echo "DATABASE_CLIENT=postgres"
-            echo "DATABASE_URL=postgres://store_cms:ci-only-password@localhost:5432/store_staging"
-            echo "DATABASE_SCHEMA=store"
-            echo "DATABASE_POOL_MIN=0"
-            echo "STOREFRONT_API_TOKEN=$(r)"
-            echo "STOREFRONT_ORIGIN=https://staging.example"
-          } > cms.env
-      - name: Boot in production mode with no administrator
-        run: |
-          docker run -d --name cms --network host --env-file cms.env store-cms
-          for i in $(seq 1 60); do
-            [ "$(curl -s -o /dev/null -w '%{http_code}' $CMS/_ready)" = 200 ] && exit 0
-            sleep 2
-          done
-          docker logs cms; exit 1
-      - name: Nobody can claim the first administrator account
-        run: |
-          code=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'content-type: application/json' \
-            -d '{"email":"x@example.com","firstname":"x","lastname":"x","password":"Passw0rdPassw0rd"}' $CMS/admin/register-admin)
-          echo "register-admin -> $code"; [ "$code" = 403 ]
-          [ "$(psql -h localhost -U postgres -d store_staging -Atc 'select count(*) from store.admin_users')" = 0 ]
-      - name: The storefront API is closed without its token and open with it
-        run: |
-          [ "$(curl -s -o /dev/null -w '%{http_code}' $CMS/api/storefront/catalog)" = 403 ]
-          token=$(grep ^STOREFRONT_API_TOKEN= cms.env | cut -d= -f2)
-          [ "$(curl -s -o /dev/null -w '%{http_code}' -H "authorization: Bearer $token" $CMS/api/storefront/catalog)" = 200 ]
-      - name: Restart with a host-supplied administrator; data survives
-        run: |
-          ready() { for i in $(seq 1 60); do [ "$(curl -s -o /dev/null -w '%{http_code}' $CMS/_ready)" = 200 ] && return 0; sleep 2; done; docker logs cms; return 1; }
-          admins() { psql -h localhost -U postgres -d store_staging -Atc 'select count(*) from store.admin_users'; }
-          docker rm -f cms
-          echo "ADMIN_BOOTSTRAP_EMAIL=owner@staging.example" >> cms.env
-          echo "ADMIN_BOOTSTRAP_PASSWORD=Ci$(openssl rand -hex 12)" >> cms.env
-          docker run -d --name cms --network host --env-file cms.env store-cms
-          ready
-          [ "$(admins)" = 1 ]
-          docker restart cms
-          ready
-          [ "$(admins)" = 1 ]
-      - name: Everything is in the store schema, with its money indexes
-        run: |
-          [ "$(psql -h localhost -U postgres -d store_staging -Atc "select count(*) from pg_tables where schemaname = 'public'")" = 0 ]
-          [ "$(psql -h localhost -U postgres -d store_staging -Atc "select count(*) from pg_indexes where schemaname = 'store' and indexname like 'store_uq_%'")" = 7 ]
-      - name: Container log
-        if: always()
-        run: docker logs cms 2>&1 | tail -60
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg-17.list >/dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client-17
+          echo /usr/lib/postgresql/17/bin >> "$GITHUB_PATH"
+          /usr/lib/postgresql/17/bin/pg_dump --version
+      # 2 GB and one CPU: the minimum Strapi documents for a deployment.
+      - name: Build, boot, back up, damage, restore, replace
+        run: bash cms/deploy/rehearse-container.sh
+        env:
+          CMS_MEMORY: 2g
+          CMS_CPUS: "1"
+          POSTGRES_IMAGE: postgres:17

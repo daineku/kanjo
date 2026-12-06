@@ -52,7 +52,7 @@ export const UNIQUE_INDEXES: UniqueIndex[] = [
 
 const quote = (identifier: string) => `"${identifier.replace(/"/g, '""')}"`;
 
-export function uniqueIndexStatements(strapi: Core.Strapi): { name: string; sql: string }[] {
+export function uniqueIndexStatements(strapi: Core.Strapi): { name: string; table: string; columns: string[]; partial: boolean; sql: string }[] {
   const schema = (strapi.db as any).getSchemaName?.() as string | undefined;
   return UNIQUE_INDEXES.map((index) => {
     const meta = (strapi.db as any).metadata.get(index.uid);
@@ -66,8 +66,71 @@ export function uniqueIndexStatements(strapi: Core.Strapi): { name: string; sql:
     const name = `store_uq_${table}_${columns.join('_')}`.slice(0, 63);
     const target = schema ? `${quote(schema)}.${quote(table)}` : quote(table);
     const where = index.partial ? ` WHERE ${columns.map((column) => `${quote(column)} IS NOT NULL`).join(' AND ')}` : '';
-    return { name, sql: `CREATE UNIQUE INDEX IF NOT EXISTS ${quote(name)} ON ${target} (${columns.map(quote).join(', ')})${where}` };
+    return { name, table, columns, partial: Boolean(index.partial), sql: `CREATE UNIQUE INDEX IF NOT EXISTS ${quote(name)} ON ${target} (${columns.map(quote).join(', ')})${where}` };
   });
+}
+
+type IndexFacts = { unique: boolean; valid: boolean; columns: string[]; partial: boolean } | undefined;
+
+/** What the database says about an index — not what we asked it to create. */
+async function describeIndex(strapi: Core.Strapi, name: string): Promise<IndexFacts | 'unknown'> {
+  const knex = strapi.db.connection;
+  const client = String((strapi.db as any).dialect?.client ?? '');
+  if (client === 'postgres') {
+    const schema = ((strapi.db as any).getSchemaName?.() as string | undefined) ?? null;
+    const result = await knex.raw(
+      `select i.indisunique as "unique", (i.indisvalid and i.indisready) as valid, (i.indpred is not null) as partial,
+              array(select a.attname::text from unnest(i.indkey) with ordinality k(attnum, ord)
+                    join pg_attribute a on a.attrelid = i.indrelid and a.attnum = k.attnum order by k.ord) as columns
+       from pg_index i join pg_class c on c.oid = i.indexrelid join pg_namespace n on n.oid = c.relnamespace
+       where c.relname = ? and n.nspname = coalesce(?, current_schema())`,
+      [name, schema],
+    );
+    const row = result.rows?.[0];
+    return row ? { unique: row.unique === true, valid: row.valid === true, columns: row.columns ?? [], partial: row.partial === true } : undefined;
+  }
+  if (client === 'sqlite') {
+    const master = await knex.raw("select tbl_name as tbl, sql from sqlite_master where type = 'index' and name = ?", [name]);
+    const entry = master?.[0];
+    if (!entry) return undefined;
+    const list: any[] = await knex.raw(`pragma index_list(${quote(entry.tbl)})`);
+    const info: any[] = await knex.raw(`pragma index_info(${quote(name)})`);
+    const listed = list.find((row) => row.name === name);
+    return { unique: Number(listed?.unique) === 1, valid: true, columns: info.sort((a, b) => a.seqno - b.seqno).map((row) => String(row.name)), partial: Number(listed?.partial) === 1 };
+  }
+  return 'unknown';
+}
+
+/**
+ * `CREATE … IF NOT EXISTS` succeeds when ANY index of that name exists: a
+ * non-unique one left by a hand-run statement, one on other columns, or one a
+ * failed concurrent build left INVALID. None of those enforces anything. So
+ * after creating, every index is read back from the catalog and must be
+ * unique, valid, on exactly the expected columns and with the expected
+ * partial clause.
+ */
+export async function verifyUniqueIndexes(strapi: Core.Strapi): Promise<void> {
+  for (const statement of uniqueIndexStatements(strapi)) {
+    const facts = await describeIndex(strapi, statement.name);
+    if (facts === 'unknown') continue;
+    const problem = !facts
+      ? 'it does not exist'
+      : !facts.unique
+        ? 'it is not UNIQUE'
+        : !facts.valid
+          ? 'it is INVALID (an interrupted build)'
+          : facts.columns.join(',') !== statement.columns.join(',')
+            ? `it covers (${facts.columns.join(', ')}) instead of (${statement.columns.join(', ')})`
+            : facts.partial !== statement.partial
+              ? 'its WHERE clause is not the expected one'
+              : undefined;
+    if (problem) {
+      throw new Error(
+        `[integrity] the index ${statement.name} on ${statement.table} does not protect the store: ${problem}. ` +
+          `Drop it (DROP INDEX ${statement.name}) and start again so it is rebuilt. Refusing to start.`,
+      );
+    }
+  }
 }
 
 export async function ensureUniqueIndexes(strapi: Core.Strapi): Promise<string[]> {
@@ -83,5 +146,6 @@ export async function ensureUniqueIndexes(strapi: Core.Strapi): Promise<string[]
       );
     }
   }
+  await verifyUniqueIndexes(strapi);
   return created;
 }

@@ -903,6 +903,31 @@ describe('database integrity under concurrency', () => {
     await integrity.ensureUniqueIndexes(strapi);
   });
 
+  it('refuses to start on an index that exists by name but does not enforce uniqueness', async () => {
+    const knex = strapi.db.connection;
+    const target = integrity.uniqueIndexStatements(strapi).find((statement) => statement.table === 'payment_events');
+    const schema = strapi.db.getSchemaName?.();
+    const qualified = (name) => (schema ? `"${schema}"."${name}"` : `"${name}"`);
+    const drop = () => knex.raw(`drop index ${ctx.dialect === 'postgres' ? qualified(target.name) : `"${target.name}"`}`);
+    await drop();
+    try {
+      // What a hand-run statement or a botched migration leaves behind: the
+      // right name, no uniqueness. `CREATE ... IF NOT EXISTS` is satisfied by it.
+      await knex.raw(`create index "${target.name}" on ${qualified('payment_events')} (event_id)`);
+      await assert.rejects(() => integrity.ensureUniqueIndexes(strapi), /is not UNIQUE.*Refusing to start/s);
+      await drop();
+      await knex.raw(`create unique index "${target.name}" on ${qualified('payment_events')} (provider)`).catch(async () => {
+        // Rows with the same provider exist: use a column that is unique by construction.
+        await knex.raw(`create unique index "${target.name}" on ${qualified('payment_events')} (id)`);
+      });
+      await assert.rejects(() => integrity.ensureUniqueIndexes(strapi), /instead of \(event_id\).*Refusing to start/s);
+    } finally {
+      await drop().catch(() => {});
+      await integrity.ensureUniqueIndexes(strapi);
+    }
+    await integrity.verifyUniqueIndexes(strapi);
+  });
+
   it('the database itself refuses a duplicate payment event and a duplicate order reference', async () => {
     const now = new Date();
     const event = { document_id: 'dup-doc-1', provider: 'mock', event_id: 'evt_dup_constraint', event_type: 'x', created_at: now, updated_at: now };
@@ -923,7 +948,11 @@ describe('database integrity under concurrency', () => {
     const { body } = await checkout([{ sku: p.sku, quantity: 2 }]);
     const paid = { id: `evt_storm_${body.reference}`, rawType: 'checkout.session.completed', kind: 'paid', orderReference: body.reference, paymentIntentId: 'pi_storm', amountMinor: 24000, currency: 'USD' };
     const responses = await Promise.all(Array.from({ length: 10 }, () => webhook(paid)));
-    assert.ok(responses.every((response) => response.status === 200), JSON.stringify(responses.map((response) => response.status)));
+    // The first delivery is fulfilled; one that lands while it is still being
+    // handled is told to come back (409), never told "done".
+    assert.ok(responses.every((response) => response.status === 200 || response.status === 409), JSON.stringify(responses.map((response) => response.status)));
+    assert.ok(responses.some((response) => response.status === 200));
+    assert.equal((await webhook(paid)).status, 200, 'the redelivery is acknowledged as a duplicate');
 
     assert.equal((await order(body.reference)).status, 'paid');
     assert.deepEqual(await stockOf(p.sku), { onHand: 3, reserved: 0 }, 'two units left the shelf, once');
@@ -1020,5 +1049,193 @@ describe('database integrity under concurrency', () => {
     await assert.rejects(() => move({ status: 'refunded' }), /Refund entry/);
     const events = await strapi.documents('api::order-event.order-event').findMany({ filters: { orderReference: o.reference, kind: 'status_changed' }, sort: ['createdAt:asc'] });
     assert.deepEqual(events.map((event) => event.toStatus), ['paid', 'processing', 'awaiting_supplier', 'manufacturing', 'ready_to_ship', 'shipped', 'delivered']);
+  });
+});
+
+describe('security regressions', () => {
+  const refundRow = (providerRefundId) => strapi.documents('api::refund.refund').findMany({ filters: { providerRefundId } });
+
+  it('a refund whose webhook arrives before the admin request finishes is deducted once', async () => {
+    const { o, reference, p } = await paidOrder(3, 2);
+    const provider = lib('commerce/payments').paymentProvider();
+    const original = provider.refund;
+    let refundId;
+    // The processor announces the refund while the admin request is still in flight.
+    provider.refund = async (input) => {
+      const result = await original.call(provider, input);
+      refundId = result.refundId;
+      const delivered = await webhook({ id: `evt_race_${reference}`, rawType: 'refund.created', kind: 'refund', orderReference: reference, refund: { id: refundId, amountMinor: input.amountMinor, currency: 'USD', status: 'succeeded' } });
+      assert.equal(delivered.status, 200);
+      return result;
+    };
+    let created;
+    try {
+      created = await asAdmin(strapi, () => strapi.documents('api::refund.refund').create({ data: { order: { connect: [o.documentId] }, amount: 150, reason: 'requested_by_customer', restock: true, note: 'race' } }));
+    } finally {
+      provider.refund = original;
+    }
+    const after = await order(reference);
+    assert.equal(Number(after.refundedTotal), 150, 'the amount was taken off the order once, not twice');
+    assert.equal(after.status, 'paid', 'a partial refund did not close the order');
+    assert.equal(after.paymentStatus, 'partially_refunded');
+    const rows = await refundRow(refundId);
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].documentId, created.documentId, 'the operator gets the one record that exists');
+    assert.equal(rows[0].requestedBy, 'admin:owner@example.test');
+    assert.equal(rows[0].restock, true);
+    assert.deepEqual(await stockOf(p.sku), { onHand: 3, reserved: 0 }, 'the restock the operator asked for still happened, once');
+    // And the remaining amount is still refundable, exactly.
+    await assert.rejects(() => asAdmin(strapi, () => strapi.documents('api::refund.refund').create({ data: { order: { connect: [o.documentId] }, amount: 91 } })), /At most 90/);
+  });
+
+  it('the refund record and the order change together or not at all', async () => {
+    const { o, reference } = await paidOrder(2, 1);
+    const inventory = lib('commerce/inventory');
+    const provider = lib('commerce/payments').paymentProvider();
+    const original = provider.refund;
+    // The processor accepts the refund, then the database write fails half-way.
+    provider.refund = async (input) => ({ ...(await original.call(provider, input)), refundId: '' });
+    const table = strapi.db.metadata.get('api::order.order').tableName;
+    const realGet = strapi.db.getConnection.bind(strapi.db);
+    let broke = false;
+    strapi.db.getConnection = (name) => {
+      if (name === table && !broke && new Error().stack.includes('applyRefundToOrder')) {
+        broke = true;
+        throw new Error('injected failure while updating the order');
+      }
+      return realGet(name);
+    };
+    try {
+      await assert.rejects(() => asAdmin(strapi, () => strapi.documents('api::refund.refund').create({ data: { order: { connect: [o.documentId] }, amount: 30 } })), /injected failure/);
+    } finally {
+      strapi.db.getConnection = realGet;
+      provider.refund = original;
+    }
+    assert.ok(broke, 'the failure was injected');
+    const after = await order(reference);
+    assert.equal(Number(after.refundedTotal ?? 0), 0);
+    const rows = await strapi.documents('api::refund.refund').findMany({ filters: { order: { documentId: o.documentId } } });
+    assert.equal(rows.length, 0, 'no refund row without its deduction');
+    void inventory;
+  });
+
+  it('cancelling an unpaid web order by hand returns the units its checkout held', async () => {
+    const p = await product({ price: 100 }, { stock: 4 });
+    const { body } = await checkout([{ sku: p.sku, quantity: 3 }]);
+    assert.deepEqual(await stockOf(p.sku), { onHand: 4, reserved: 3 });
+    const o = await order(body.reference);
+    await asAdmin(strapi, () => strapi.documents('api::order.order').update({ documentId: o.documentId, data: { status: 'cancelled', internalNotes: 'customer phoned' } }));
+    const after = await order(body.reference);
+    assert.equal(after.status, 'cancelled');
+    assert.equal(after.internalNotes, 'customer phoned');
+    assert.deepEqual(await stockOf(p.sku), { onHand: 4, reserved: 0 });
+    // The sweeper finds nothing left to release, so it cannot release twice.
+    await lib('commerce/checkout').cancelUnpaid(strapi, body.reference, 'again');
+    assert.deepEqual(await stockOf(p.sku), { onHand: 4, reserved: 0 });
+  });
+
+  it('orders, refunds and ledgers cannot be cloned from the admin', async () => {
+    const { o, reference } = await paidOrder(2, 1);
+    await assert.rejects(() => asAdmin(strapi, () => strapi.documents('api::order.order').clone({ documentId: o.documentId, data: { reference: 'LF-FORGED01' } })), /cannot be duplicated/);
+    const event = await strapi.documents('api::payment-event.payment-event').findFirst({ filters: { orderReference: reference } });
+    await assert.rejects(() => asAdmin(strapi, () => strapi.documents('api::payment-event.payment-event').clone({ documentId: event.documentId, data: { eventId: 'evt_forged' } })), /written by the system/);
+    const audit = await strapi.documents('api::audit-log.audit-log').findFirst({});
+    await assert.rejects(() => asAdmin(strapi, () => strapi.documents('api::audit-log.audit-log').clone({ documentId: audit.documentId, data: {} })), /written by the system/);
+    assert.equal(await strapi.documents('api::order.order').count({ filters: { reference: 'LF-FORGED01' } }), 0);
+  });
+
+  it('a review typed in by staff is never a verified purchase', async () => {
+    const { reference, p } = await paidOrder(2, 1);
+    const created = await asAdmin(strapi, () =>
+      strapi.documents('api::review.review').create({ data: { productDocumentId: p.documentId, rating: 5, title: 'Staff entry', body: 'Entered by hand.', authorName: 'Staff', email: 'staff@example.test', verifiedPurchase: true, orderReference: reference, status: 'approved' } }),
+    );
+    const stored = await strapi.documents('api::review.review').findOne({ documentId: created.documentId });
+    assert.equal(stored.verifiedPurchase, false);
+    assert.ok(!stored.orderReference);
+  });
+
+  it('a payment event whose processing was interrupted is retried, not acknowledged', async () => {
+    const p = await product({ price: 100 }, { stock: 2 });
+    const { body } = await checkout([{ sku: p.sku, quantity: 1 }]);
+    const paid = { id: `evt_stuck_${body.reference}`, rawType: 'checkout.session.completed', kind: 'paid', orderReference: body.reference, paymentIntentId: 'pi_stuck', amountMinor: 14000, currency: 'USD' };
+    // The state a process killed mid-event leaves behind.
+    await runAsSystem(() => strapi.documents('api::payment-event.payment-event').create({ data: { provider: 'mock', eventId: paid.id, eventType: paid.rawType, orderReference: body.reference, outcome: 'processing', livemode: false } }));
+
+    assert.equal((await webhook(paid)).status, 409, 'a fresh attempt is still in flight: the processor is told to retry');
+    assert.equal((await order(body.reference)).status, 'pending_payment');
+
+    const table = strapi.db.metadata.get('api::payment-event.payment-event').tableName;
+    await strapi.db.getConnection(table).where('event_id', paid.id).update({ updated_at: new Date(Date.now() - 5 * 60 * 1000) });
+    assert.equal((await webhook(paid)).status, 200, 'a silent attempt is taken over');
+    assert.equal((await order(body.reference)).status, 'paid');
+    assert.deepEqual(await stockOf(p.sku), { onHand: 1, reserved: 0 });
+    assert.equal((await webhook(paid)).status, 200);
+    assert.deepEqual(await stockOf(p.sku), { onHand: 1, reserved: 0 }, 'and only once');
+  });
+
+  it('email guesses are capped per order even when a token is sent alongside', async () => {
+    const { reference } = await paidOrder(2, 1);
+    const statuses = [];
+    for (let attempt = 0; attempt < 14; attempt++) {
+      statuses.push((await api('POST', '/orders/lookup', { reference, token: 'not-the-token', email: `guess${attempt}@example.test` }, { 'x-store-client-ip': `203.0.113.${attempt + 1}` })).status);
+    }
+    assert.ok(statuses.includes(429), JSON.stringify(statuses));
+    assert.ok(!statuses.includes(200));
+  });
+
+  it('nobody can register a customer account: the plugin switch is closed at boot', async () => {
+    const advanced = await strapi.store({ type: 'plugin', name: 'users-permissions', key: 'advanced' }).get();
+    assert.equal(advanced.allow_register, false);
+    const response = await fetch(`${new URL(ctx.base).origin}/api/auth/local/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'x', email: 'x@example.test', password: 'Passw0rdPassw0rd' }) });
+    assert.ok(response.status >= 400, String(response.status));
+    assert.equal(await strapi.db.query('plugin::users-permissions.user').count(), 0);
+  });
+
+  it('changes to settings, shipping rates, reviews and administrators are audited', async () => {
+    const count = (action) => strapi.documents('api::audit-log.audit-log').count({ filters: { action } });
+    const settings = await strapi.documents('api::store-setting.store-setting').findFirst({});
+    const before = await count('settings.update');
+    await asAdmin(strapi, () => strapi.documents('api::store-setting.store-setting').update({ documentId: settings.documentId, data: { checkoutEnabled: false } }));
+    await asAdmin(strapi, () => strapi.documents('api::store-setting.store-setting').update({ documentId: settings.documentId, data: { checkoutEnabled: true } }));
+    assert.equal((await count('settings.update')) - before, 2);
+    const entry = await strapi.documents('api::audit-log.audit-log').findFirst({ filters: { action: 'settings.update' }, sort: ['createdAt:desc'] });
+    assert.equal(entry.actor, 'admin:owner@example.test');
+    assert.deepEqual(entry.data.checkoutEnabled, { from: false, to: true });
+
+    const role = await strapi.service('admin::role').getSuperAdmin();
+    // One administrator must always remain, so a keeper is created first.
+    await strapi.service('admin::user').create({ email: 'keeper-admin@example.test', firstname: 'Keeper', lastname: 'Admin', password: 'Abcdefghijk12', isActive: true, roles: [role.id] });
+    const adminsBefore = await count('admin.user.created');
+    const user = await strapi.service('admin::user').create({ email: 'second-admin@example.test', firstname: 'Second', lastname: 'Admin', password: 'Abcdefghijk12', isActive: true, roles: [role.id] });
+    assert.equal((await count('admin.user.created')) - adminsBefore, 1);
+    const created = await strapi.documents('api::audit-log.audit-log').findFirst({ filters: { action: 'admin.user.created' }, sort: ['createdAt:desc'] });
+    assert.match(created.summary, /s\*\*\*@example\.test/);
+    assert.ok(!JSON.stringify(created).includes('Abcdefghijk12'));
+    await strapi.service('admin::user').deleteById(user.id);
+    assert.ok((await count('admin.user.deleted')) >= 1);
+  });
+
+  it('a TikTok authorization link cannot replace a connected shop', async () => {
+    const tiktok = lib('tiktok');
+    const connection = lib('tiktok/connection');
+    const config = lib('tiktok/config');
+    const saved = { ...process.env };
+    Object.assign(process.env, { TIKTOK_SHOP_APP_KEY: 'key', TIKTOK_SHOP_APP_SECRET: 'secret-secret-secret', TIKTOK_TOKEN_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString('base64'), PUBLIC_URL: 'https://cms.example' });
+    try {
+      assert.ok(config.readTikTokConfig(), 'TikTok is configured for this test');
+      await connection.getConnection(strapi);
+      await connection.updateConnection(strapi, { status: 'connected', accessTokenEnc: 'x', refreshTokenEnc: 'y', shopName: 'Real Shop' });
+      const state = lib('tiktok/oauth').createAuthState(config.readTikTokConfig());
+      const result = await tiktok.tikTokOps.completeAuthorization(strapi, { code: 'attacker-code', state });
+      assert.equal(result.ok, false);
+      assert.match(result.message, /already connected/);
+      assert.equal((await connection.getConnection(strapi)).shopName, 'Real Shop');
+    } finally {
+      await connection.updateConnection(strapi, { status: 'awaiting_authorization', accessTokenEnc: null, refreshTokenEnc: null, shopName: null });
+      for (const key of ['TIKTOK_SHOP_APP_KEY', 'TIKTOK_SHOP_APP_SECRET', 'TIKTOK_TOKEN_ENCRYPTION_KEY', 'PUBLIC_URL']) {
+        if (saved[key] === undefined) delete process.env[key];
+        else process.env[key] = saved[key];
+      }
+    }
   });
 });

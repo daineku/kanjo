@@ -15,7 +15,7 @@
     "seed:samples": "node scripts/seed-samples.js",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "tsc -p tsconfig.json && node --test --test-concurrency=1 tests/units.test.js tests/hardening.test.js tests/analytics.test.js tests/importer.test.js tests/tiktok.test.js tests/commerce.e2e.test.js",
-    "test:postgres": "tsc -p tsconfig.json && node scripts/require-test-database.js && node --test --test-concurrency=1 tests/commerce.e2e.test.js",
+    "test:postgres": "tsc -p tsconfig.json && node scripts/require-test-database.js && node --test --test-concurrency=1 tests/commerce.e2e.test.js tests/provision.postgres.test.js tests/backup.postgres.test.js",
     "check": "npm run typecheck && npm test && npm run build"
   },
   "dependencies": {

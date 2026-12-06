@@ -7,7 +7,7 @@ import { invalidateCatalog, loadSettings } from './catalog';
 import { ensureInventoryItems, getStock, recordAdjustment } from './inventory';
 import { addEvent, ORDER_STATUSES, transitionProblem, type OrderStatus } from './orders';
 import { requestRevalidation } from './revalidate';
-import { processRefundRequest } from './refunds';
+import { createRefundFromAdmin } from './refunds';
 import { linkedOrder } from './reviews';
 import { CommerceError } from './util';
 import { productPublishProblems } from './validation';
@@ -119,7 +119,7 @@ export function registerGuards(strapi: Core.Strapi) {
     const admin = fromAdmin(strapi);
 
     // ── ledgers: append-only, system-written ────────────────────────────────
-    if (admin && LEDGERS.has(uid) && ['create', 'update', 'delete', 'publish', 'unpublish', 'discardDraft'].includes(action)) {
+    if (admin && LEDGERS.has(uid) && ['create', 'clone', 'update', 'delete', 'publish', 'unpublish', 'discardDraft'].includes(action)) {
       refuse('This log is written by the system and cannot be edited.');
     }
 
@@ -131,6 +131,7 @@ export function registerGuards(strapi: Core.Strapi) {
           refuse('Orders are financial records and cannot be deleted. Cancel or refund it instead. (Test orders and never-paid cancelled orders can be deleted.)');
         }
       }
+      if (action === 'clone') refuse('Orders cannot be duplicated: a copy would be a paid order nobody paid for. Create a "manual" order instead.');
       if (action === 'create') {
         const data = params.data ?? {};
         if (data.channel !== 'manual') refuse('Orders created by hand must use the "manual" channel. Web and marketplace orders are created by checkout and import.');
@@ -142,12 +143,16 @@ export function registerGuards(strapi: Core.Strapi) {
     // ── refunds ─────────────────────────────────────────────────────────────
     if (uid === 'api::refund.refund' && admin) {
       if (action === 'create') {
+        // The refund row is written by the refund code itself, in the same
+        // transaction as the order's totals, not by the default creation.
         try {
-          params.data = await processRefundRequest(strapi, params.data ?? {});
+          return await createRefundFromAdmin(strapi, params.data ?? {});
         } catch (error) {
           if (error instanceof CommerceError) refuse(error.message);
           throw error;
         }
+      } else if (action === 'clone') {
+        refuse('Refund records cannot be duplicated. Create a new Refund entry.');
       } else if (action === 'delete') {
         refuse('Refund records cannot be deleted.');
       } else if (action === 'update') {
@@ -188,6 +193,14 @@ export function registerGuards(strapi: Core.Strapi) {
     }
 
     // ── reviews: verified purchase is a fact, not a checkbox ────────────────
+    if (uid === 'api::review.review' && admin && (action === 'create' || action === 'clone')) {
+      // A review typed in by staff is never a verified purchase: that label is
+      // earned by the reviewer proving they hold the order (./reviews.ts).
+      const data = (params.data = params.data ?? {});
+      data.verifiedPurchase = false;
+      delete data.orderReference;
+      delete data.ipHash;
+    }
     if (uid === 'api::review.review' && admin && action === 'update') {
       const data = params.data ?? {};
       const current: any = await strapi.documents(uid).findOne({ documentId: params.documentId } as any);
@@ -237,7 +250,36 @@ export function registerGuards(strapi: Core.Strapi) {
       }
     }
 
+    // ── what the audit log needs to know from BEFORE the write ──────────────
+    const AUDITED: Record<string, string> = {
+      'api::store-setting.store-setting': 'settings',
+      'api::review.review': 'review',
+      'api::shipping-rate.shipping-rate': 'shipping-rate',
+      'api::shipping-zone.shipping-zone': 'shipping-zone',
+    };
+    let auditBefore: any;
+    if (admin && AUDITED[uid] && (action === 'update' || action === 'delete') && params.documentId) {
+      auditBefore = await strapi.documents(uid).findOne({ documentId: params.documentId } as any);
+    }
+
     const result = await next();
+
+    if (admin && AUDITED[uid] && ['create', 'update', 'delete', 'publish', 'unpublish'].includes(action)) {
+      // Field NAMES and a few decisive values only: never free text or an address.
+      const data = params.data ?? {};
+      const decisive = ['checkoutEnabled', 'status', 'verified', 'enabled', 'price', 'currency'];
+      const changed = Object.keys(data).filter((key) => auditBefore && JSON.stringify(auditBefore[key] ?? null) !== JSON.stringify(data[key] ?? null) && typeof data[key] !== 'object');
+      const values = Object.fromEntries(decisive.filter((key) => (action === 'create' ? data[key] !== undefined : changed.includes(key))).map((key) => [key, { from: auditBefore?.[key] ?? null, to: data[key] ?? null }]));
+      if (action !== 'update' || changed.length > 0) {
+        await audit(strapi, {
+          action: `${AUDITED[uid]}.${action}`,
+          subjectType: uid,
+          subjectId: params.documentId ?? (result as any)?.documentId,
+          summary: action === 'update' ? `Changed: ${changed.join(', ')}` : undefined,
+          data: values,
+        });
+      }
+    }
 
     // ── after the write ─────────────────────────────────────────────────────
     if (CATALOG_UIDS.has(uid) && action !== 'findOne' && action !== 'findMany' && action !== 'findFirst' && action !== 'count') {
@@ -336,6 +378,18 @@ async function guardOrderUpdate(strapi: Core.Strapi, context: any, next: () => P
   const problem = transitionProblem(from, to, merged, false);
   if (problem) refuse(problem);
 
+  // Cancelling an unpaid web order by hand must return the units its checkout
+  // is holding, exactly as an expiry does; otherwise they stay reserved for
+  // ever. The cancellation is done by the same code, and the status is then
+  // left out of this edit because it has already changed.
+  let cancelledHere = false;
+  if (from === 'pending_payment' && to === 'cancelled' && current.channel === 'web') {
+    const { cancelUnpaid } = await import('./checkout');
+    cancelledHere = await cancelUnpaid(strapi, current.reference, `Cancelled by ${actorName(strapi)}.`);
+    if (!cancelledHere) refuse('This order is no longer awaiting payment. Reload it before changing its status.');
+    delete data.status;
+  }
+
   if (to === 'shipped' && from !== 'shipped') data.shippedAt = data.shippedAt ?? new Date().toISOString();
   if (to === 'delivered' && from !== 'delivered') data.deliveredAt = data.deliveredAt ?? new Date().toISOString();
   if (to === 'paid' && from !== 'paid') data.paymentStatus = 'paid'; // manual channel only (checked above)
@@ -343,7 +397,7 @@ async function guardOrderUpdate(strapi: Core.Strapi, context: any, next: () => P
   const result = await next();
 
   const actor = actorName(strapi);
-  if (to !== from) {
+  if (to !== from && !cancelledHere) {
     await addEvent(strapi, current, { kind: 'status_changed', fromStatus: from, toStatus: to, actor, message: `Status changed by ${actor}.` });
   }
   if ((data.trackingNumber ?? current.trackingNumber) !== current.trackingNumber || (data.trackingUrl ?? current.trackingUrl) !== current.trackingUrl) {

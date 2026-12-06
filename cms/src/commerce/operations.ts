@@ -1,5 +1,6 @@
 import type { Core } from '@strapi/strapi';
 
+import { audit } from './audit';
 import { env as processEnv, isProduction, type Env } from './config';
 
 /**
@@ -63,7 +64,12 @@ export type FirstAdminState = 'exists' | 'created' | 'missing';
  */
 export async function ensureFirstAdmin(strapi: Core.Strapi, env: Env = processEnv()): Promise<FirstAdminState> {
   const users = strapi.service('admin::user') as any;
-  if (await users.exists()) return 'exists';
+  if (await users.exists()) {
+    if (adminBootstrapFromEnv(env).kind !== 'none') {
+      strapi.log.warn('[admin] ADMIN_BOOTSTRAP_EMAIL / ADMIN_BOOTSTRAP_PASSWORD are still set although an administrator exists. They are ignored; remove them from the host so the first password is not kept in its configuration.');
+    }
+    return 'exists';
+  }
 
   const bootstrap = adminBootstrapFromEnv(env);
   if (bootstrap.kind === 'invalid') {
@@ -91,18 +97,78 @@ export async function ensureFirstAdmin(strapi: Core.Strapi, env: Env = processEn
     isActive: true,
     roles: [superAdmin.id],
   });
-  strapi.log.info(`[admin] Created the first Super Admin (${bootstrap.email}). Remove ADMIN_BOOTSTRAP_* from the host and change the password on first sign-in.`);
+  strapi.log.info(`[admin] Created the first Super Admin (${maskEmail(bootstrap.email)}). Remove ADMIN_BOOTSTRAP_* from the host and change the password on first sign-in.`);
   return 'created';
 }
 
-const pathOf = (ctx: any): string => String(ctx.path || '').replace(/\/+$/, '');
+/**
+ * Lower-cased, without trailing slashes: the router matches paths
+ * case-insensitively, so `/admin/Register-Admin` reaches the same handler and
+ * must meet the same refusal.
+ */
+export const normalisedPath = (path: unknown): string => String(path || '').replace(/\/+$/, '').toLowerCase();
+
+export const isFirstAdminRegistration = (method: string, path: unknown): boolean =>
+  method.toUpperCase() === 'POST' && normalisedPath(path).endsWith('/admin/register-admin');
+
+/** `o***@example.com`: enough to recognise the account in a log, not enough to harvest. */
+export const maskEmail = (email: string): string => email.replace(/^(.).*(@.*)$/, '$1***$2');
+
+/**
+ * The users-permissions plugin ships with public self-registration switched
+ * on (`POST /api/auth/local/register`). The store has no customer accounts,
+ * so nothing may create one: the switch is turned off at every boot.
+ */
+export async function closePublicRegistration(strapi: Core.Strapi): Promise<void> {
+  try {
+    const store = strapi.store({ type: 'plugin', name: 'users-permissions', key: 'advanced' });
+    const advanced = ((await store.get()) ?? {}) as Record<string, unknown>;
+    if (advanced.allow_register !== false) await store.set({ value: { ...advanced, allow_register: false } });
+  } catch (error) {
+    throw new Error(`[admin] could not close public account registration: ${(error as Error).message}. Refusing to start.`);
+  }
+}
+
+const ADMIN_MODELS: Record<string, string> = {
+  'admin::user': 'administrator',
+  'admin::role': 'role',
+  'admin::api-token': 'API token',
+  'admin::transfer-token': 'transfer token',
+};
+
+/**
+ * Who may sign in, what a role may do and which tokens exist are the keys to
+ * everything else, so every change to them is written to the audit log. Only
+ * the record's id and name are kept: never a password, hash or token.
+ */
+export function auditAdministration(strapi: Core.Strapi): void {
+  const record = (operation: string) => async (event: any) => {
+    const kind = ADMIN_MODELS[event.model?.uid];
+    if (!kind) return;
+    const row = event.result ?? {};
+    const id = row.id ?? event.params?.where?.id;
+    const label = row.email ? maskEmail(String(row.email)) : row.name ?? row.code ?? '';
+    await audit(strapi, {
+      action: `admin.${event.model.uid.replace('admin::', '')}.${operation}`,
+      subjectType: event.model.uid,
+      subjectId: id === undefined ? undefined : String(id),
+      summary: `${kind} ${operation}: ${label}`.trim(),
+    });
+  };
+  strapi.db.lifecycles.subscribe({
+    models: Object.keys(ADMIN_MODELS),
+    afterCreate: record('created'),
+    afterUpdate: record('updated'),
+    afterDelete: record('deleted'),
+  } as any);
+}
 
 /** Installed in `register`, before any route can answer. */
 export function registerOperations(strapi: Core.Strapi, env: Env = processEnv()): void {
   strapi.server.use(async (ctx: any, next: () => Promise<void>) => {
-    const path = pathOf(ctx);
+    const path = normalisedPath(ctx.path);
 
-    if (ctx.method === 'POST' && path.endsWith('/admin/register-admin') && !openAdminRegistrationAllowed(env)) {
+    if (isFirstAdminRegistration(ctx.method, ctx.path) && !openAdminRegistrationAllowed(env)) {
       ctx.status = 403;
       ctx.body = { data: null, error: { status: 403, name: 'ForbiddenError', message: 'Registration is closed. The first administrator is created by the host.' } };
       return;

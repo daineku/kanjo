@@ -66,9 +66,14 @@ describe('payment environment isolation', () => {
   it('the boot report warns about test keys in production and never prints a secret', () => {
     const env = { NODE_ENV: 'production', STRIPE_SECRET_KEY: 'sk_test_SECRETVALUE', STRIPE_WEBHOOK_SECRET: 'whsec_SECRETVALUE', STORE_ALLOW_TEST_PAYMENTS: 'true', STOREFRONT_API_TOKEN: 'T'.repeat(40), EMAIL_PROVIDER: 'resend', EMAIL_API_KEY: 're_SECRETVALUE_0123456789', EMAIL_FROM: 'orders@shop.example' };
     const report = startupReport(env);
-    assert.equal(report.warnings.length, 1);
-    assert.match(report.warnings[0], /TEST keys/);
+    assert.equal(report.warnings.filter((warning) => /TEST keys/.test(warning)).length, 1);
+    assert.equal(report.warnings.filter((warning) => /lost when the container is replaced/.test(warning)).length, 1, 'local media is called out in production');
     assert.equal(report.errors.length, 1, 'no storefront origin');
+    const r2 = { R2_BUCKET_NAME: 'store-media', R2_ACCOUNT_ID: 'a'.repeat(32), R2_ACCESS_KEY_ID: 'key', R2_SECRET_ACCESS_KEY: 'R2_SECRETVALUE', R2_PUBLIC_BASE_URL: 'https://media.shop.example' };
+    const withBucket = startupReport({ ...env, ...r2 });
+    assert.match(withBucket.summary, /media: bucket store-media/);
+    assert.equal(withBucket.warnings.length, 1);
+    assert.ok(!JSON.stringify(withBucket).includes('SECRETVALUE'));
     assert.ok(!JSON.stringify(report).includes('SECRETVALUE'));
     assert.ok(!JSON.stringify(report).includes('TTTT'));
   });
@@ -341,5 +346,92 @@ describe('cache refresh through deployment protection', () => {
   it('sends a bypass only when one is configured', () => {
     assert.deepEqual(revalidateTarget(base), { url: base.STOREFRONT_REVALIDATE_URL, secret: 's' });
     assert.equal(revalidateTarget({ ...base, STOREFRONT_PROTECTION_BYPASS: ' token ' }).bypass, 'token');
+  });
+});
+
+describe('first-admin registration cannot be reached by another spelling', () => {
+  const { isFirstAdminRegistration, normalisedPath, maskEmail } = lib('commerce/operations');
+
+  it('matches the route however it is cased or slashed, as the router does', () => {
+    for (const path of ['/admin/register-admin', '/admin/Register-Admin', '/ADMIN/REGISTER-ADMIN/', '/admin/register-admin//', '/dashboard/admin/register-admin']) {
+      assert.equal(isFirstAdminRegistration('POST', path), true, path);
+      assert.equal(isFirstAdminRegistration('post', path), true, path);
+    }
+    assert.equal(isFirstAdminRegistration('GET', '/admin/register-admin'), false);
+    assert.equal(isFirstAdminRegistration('POST', '/admin/login'), false);
+    assert.equal(normalisedPath('/_READY/'), '/_ready');
+  });
+
+  it('logs enough of an address to recognise it, not to harvest it', () => {
+    assert.equal(maskEmail('owner@shop.example'), 'o***@shop.example');
+  });
+});
+
+describe('media storage configuration', () => {
+  const { mediaConfigFromEnv } = lib('commerce/config');
+  const full = { R2_BUCKET_NAME: 'store-media', R2_ACCOUNT_ID: 'a'.repeat(32), R2_ACCESS_KEY_ID: 'key', R2_SECRET_ACCESS_KEY: 'secret', R2_PUBLIC_BASE_URL: 'https://media.shop.example/' };
+
+  it('is local disk only when nothing is configured', () => {
+    assert.deepEqual(mediaConfigFromEnv({}), { kind: 'local' });
+    assert.equal(mediaConfigFromEnv(full).kind, 'r2');
+    assert.equal(mediaConfigFromEnv(full).baseUrl, 'https://media.shop.example');
+  });
+
+  it('refuses a partly configured bucket instead of falling back to local disk', () => {
+    for (const name of Object.keys(full)) {
+      const partial = { ...full, [name]: '' };
+      const result = mediaConfigFromEnv(partial);
+      assert.equal(result.kind, 'invalid', name);
+      assert.match(result.reason, new RegExp(name));
+      assert.ok(!result.reason.includes('secret'));
+    }
+    assert.equal(mediaConfigFromEnv({ ...full, R2_PUBLIC_BASE_URL: 'http://media.shop.example' }).kind, 'invalid');
+    assert.equal(mediaConfigFromEnv({ ...full, R2_ACCOUNT_ID: 'not-an-account' }).kind, 'invalid');
+  });
+});
+
+describe('database certificate authority', () => {
+  const { databaseCaFromEnv } = lib('commerce/config');
+  const PEM = '-----BEGIN CERTIFICATE-----\nMIIBfake\n-----END CERTIFICATE-----\n';
+  const never = () => {
+    throw new Error('no file');
+  };
+
+  it('is absent unless supplied: verification is never switched off as a side effect', () => {
+    assert.equal(databaseCaFromEnv({}, never), undefined);
+  });
+
+  it('accepts a file, a PEM with escaped newlines, and base64', () => {
+    assert.equal(databaseCaFromEnv({ DATABASE_SSL_CA_FILE: '/ca.crt' }, () => PEM), PEM);
+    assert.equal(databaseCaFromEnv({ DATABASE_SSL_CA: PEM.replace(/\n/g, '\\n') }, never), PEM);
+    assert.equal(databaseCaFromEnv({ DATABASE_SSL_CA: Buffer.from(PEM).toString('base64') }, never), PEM);
+  });
+
+  it('refuses an unreadable file or something that is not a certificate, rather than connecting unverified', () => {
+    assert.throws(() => databaseCaFromEnv({ DATABASE_SSL_CA_FILE: '/missing.crt' }, never), /cannot be read/);
+    assert.throws(() => databaseCaFromEnv({ DATABASE_SSL_CA: 'bm90IGEgY2VydA==' }, never), /not a PEM certificate/);
+  });
+});
+
+describe('fulfillment role field coverage', () => {
+  const { unsafePermissions, FULFILLMENT_PERMISSIONS } = lib('commerce/roles');
+  const READ = 'plugin::content-manager.explorer.read';
+  const stored = (subject, fields) => [{ action: READ, subject, properties: { fields } }];
+
+  it('a granted child does not grant its parent or its siblings', () => {
+    assert.deepEqual(unsafePermissions(FULFILLMENT_PERMISSIONS, stored('api::order.order', ['reference', 'items.sku', 'shippingAddress.city'])), []);
+    assert.match(unsafePermissions(FULFILLMENT_PERMISSIONS, stored('api::order.order', ['items']))[0], /extra fields: items/);
+    assert.match(unsafePermissions(FULFILLMENT_PERMISSIONS, stored('api::order.order', ['items.unitCostEstimate']))[0], /unitCostEstimate/);
+    assert.match(unsafePermissions(FULFILLMENT_PERMISSIONS, stored('api::order.order', ['email']))[0], /email/);
+  });
+
+  it('order history is readable without payment identifiers or other staff addresses', () => {
+    assert.deepEqual(unsafePermissions(FULFILLMENT_PERMISSIONS, stored('api::order-event.order-event', ['kind', 'message'])), []);
+    for (const hidden of ['data', 'actor']) {
+      assert.match(unsafePermissions(FULFILLMENT_PERMISSIONS, stored('api::order-event.order-event', [hidden]))[0], new RegExp(hidden));
+    }
+    const orderRead = FULFILLMENT_PERMISSIONS.find((permission) => permission.subject === 'api::order.order' && permission.action === READ);
+    assert.ok(!orderRead.properties.fields.includes('items'));
+    assert.ok(!orderRead.properties.fields.includes('items.unitCostEstimate'));
   });
 });

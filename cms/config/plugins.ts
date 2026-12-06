@@ -1,5 +1,7 @@
 import type { Core } from '@strapi/strapi';
 
+import { mediaConfigFromEnv } from '../src/commerce/config';
+
 const allowedMediaTypes = [
   'image/*',
   'video/*',
@@ -23,7 +25,11 @@ const deniedTypes = [
   'application/x-mach-binary',
 ];
 
-const config = ({ env }: Core.Config.Shared.ConfigParams): Core.Config.Plugin => ({
+const config = (_: Core.Config.Shared.ConfigParams): Core.Config.Plugin => {
+  const media = mediaConfigFromEnv(process.env);
+  // A half-configured bucket must not quietly become local disk.
+  if (media.kind === 'invalid') throw new Error(`[media] ${media.reason}. Set every R2_* variable, or none.`);
+  return {
   // Analytics, supplier imports and TikTok Shop operations (src/plugins/kanjo-ops).
   'kanjo-ops': { enabled: true, resolve: './src/plugins/kanjo-ops' },
   'users-permissions': {
@@ -44,23 +50,26 @@ const config = ({ env }: Core.Config.Shared.ConfigParams): Core.Config.Plugin =>
       // Product images go to Cloudflare R2 when it is configured (a separate
       // bucket from the website's own media); otherwise to public/uploads,
       // which is only appropriate for local development.
-      ...(env('R2_BUCKET_NAME', '')
+      ...(media.kind === 'r2'
         ? {
             provider: 'aws-s3',
             providerOptions: {
-              baseUrl: env('R2_PUBLIC_BASE_URL'),
+              baseUrl: media.baseUrl,
               s3Options: {
-                credentials: { accessKeyId: env('R2_ACCESS_KEY_ID'), secretAccessKey: env('R2_SECRET_ACCESS_KEY') },
+                credentials: { accessKeyId: media.accessKeyId, secretAccessKey: media.secretAccessKey },
                 region: 'auto',
-                endpoint: `https://${env('R2_ACCOUNT_ID')}.r2.cloudflarestorage.com`,
+                endpoint: `https://${media.accountId}.r2.cloudflarestorage.com`,
                 // R2 has no ACLs; do not send one.
-                params: { Bucket: env('R2_BUCKET_NAME'), ACL: undefined },
+                params: { Bucket: media.bucket, ACL: undefined },
               },
             },
+            // Uploaded files are immutable (hashed names): cache them for a year.
+            actionOptions: { upload: { CacheControl: 'public, max-age=31536000, immutable' }, uploadStream: { CacheControl: 'public, max-age=31536000, immutable' } },
           }
         : {}),
     },
   },
-});
+  };
+};
 
 export default config;
