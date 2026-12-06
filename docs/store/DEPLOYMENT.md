@@ -105,11 +105,16 @@ is then off), or point them at a **staging** CMS — never the production one.
 | Bad CMS release | Redeploy the previous commit on the CMS host | Schema: Strapi adds columns/tables but drops removed ones — **take a database backup before every CMS deploy** |
 | Whole store withdrawn | Revert the merge commit on `main` | The `store` schema remains untouched; drop it only deliberately |
 
-Backups: enable Supabase daily backups (point-in-time recovery on paid
-plans); before each CMS deploy run
-`pg_dump --schema=store "$DATABASE_URL" > store-$(date +%F).sql`.
-R2 objects are not versioned by default — enable bucket versioning if images
-must be recoverable.
+Backups: use a Supabase plan with daily backups for production (the Free plan
+has none), and before each CMS deploy run
+`node cms/scripts/db-backup.js backup` then `verify`. A restore is
+`node cms/scripts/db-backup.js restore <file> --confirm <database>@<host>`:
+it replaces the `store` schema in one transaction and verifies the result
+before committing. `verify` is a file check; only a rehearsed restore proves a
+backup. R2 has no object versioning — use a bucket lock or an off-site copy if
+images must be recoverable. Full procedure:
+[`docs/migration/LAPFIRE_MIGRATION_RUNBOOK.md`](../migration/LAPFIRE_MIGRATION_RUNBOOK.md),
+sections C4, C5 and F.
 
 ## Troubleshooting
 

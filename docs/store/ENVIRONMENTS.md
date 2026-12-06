@@ -15,11 +15,14 @@ endpoints. Test keys and live keys must never share a database.
 | `NODE_ENV` | `production` | `production` |
 | `PUBLIC_URL` | `https://<staging-cms-domain>` | `https://<cms-domain>` |
 | `IS_PROXIED` | `true` | `true` |
+| `PROXY_TRUSTED_HOPS` | `1` unless the host documents more proxies in front | same |
 | `APP_KEYS`, `API_TOKEN_SALT`, `ADMIN_JWT_SECRET`, `TRANSFER_TOKEN_SALT`, `JWT_SECRET`, `ENCRYPTION_KEY` | generated, **different from production** | generated |
 | `DATABASE_CLIENT` | `postgres` | `postgres` |
 | `DATABASE_URL` | staging database, as the `store_cms` role | production database, as the `store_cms` role |
 | `DATABASE_SCHEMA` | `store` | `store` |
 | `DATABASE_SSL` | `true` | `true` |
+| `DATABASE_SSL_CA` or `DATABASE_SSL_CA_FILE` | the staging project's CA certificate | the production project's CA certificate |
+| `DATABASE_POOL_MAX` | `10` (the role allows 20 connections) | `10` |
 | `DATABASE_POOL_MIN` | `0` | `0` |
 | `STOREFRONT_API_TOKEN` | generated (≥ 32 chars) | generated, different |
 | `STOREFRONT_ORIGIN` | the preview site's origin | `https://<store-domain>` |
@@ -36,7 +39,8 @@ endpoints. Test keys and live keys must never share a database.
 | `PAYMENT_PROVIDER` | unset | unset |
 | `EMAIL_PROVIDER`, `EMAIL_API_KEY`, `EMAIL_FROM` | provider test/sandbox or a staging sender | production sender on a verified domain |
 | `EMAIL_ADMIN_TO` | the developer | the owner and the partner |
-| `R2_*` | staging bucket | production bucket |
+| `R2_*` (all five, or none) | staging bucket, bucket-scoped token | production bucket, its own token, custom domain |
+| `ORDER_LINK_SECRET` | unset | generated once and never rotated casually: order links in sent emails depend on it |
 | `TIKTOK_*` | unset until an app exists | from Partner Center |
 
 Using a distinct staging name and order prefix means a staging email or order
@@ -73,9 +77,9 @@ Vercel branch domain is enough) and set both sides to it.
 
 | Job | What it runs |
 |---|---|
-| Website | `npm run check` (typecheck, lint, unit tests, build), then a build with the store on and the backend unreachable |
+| Website | Secret scan of tracked files, `npm run check` (typecheck, lint, unit tests, build), then a build with the store on and the backend unreachable |
 | CMS (SQLite) | `npm run check` in `cms/` (typecheck, all suites, admin build) |
-| CMS (PostgreSQL) | `npm run test:postgres` against a `postgres:17` service container |
-| CMS (production image) | Builds `cms/Dockerfile`, provisions the least-privilege role, boots in production mode, checks that first-admin registration is closed, restarts and checks nothing is lost |
+| CMS (PostgreSQL) | `npm run test:postgres` against a `postgres:17` service container: commerce end-to-end, provisioning by both paths as a non-superuser administrator, backup and restore rehearsal |
+| CMS (production image) | `cms/deploy/rehearse-container.sh` under a 2 GB / 1 CPU limit: build, least-privilege role, closed first-admin registration, graceful stop, upload, backup, damage, restore, container replacement, financial indexes |
 
 No job deploys and no job needs a secret.

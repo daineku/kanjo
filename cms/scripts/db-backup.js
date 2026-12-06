@@ -109,7 +109,8 @@ function tool(command, args, options = {}) {
 }
 
 const majorOf = (versionText) => Number((/(\d+)(?:\.\d+)?/.exec(versionText || '') || [])[1] || 0);
-const toolMajor = (command) => majorOf((tool(command, ['--version']).stdout || '').replace(/^.*\)\s*/, ''));
+// "pg_dump (PostgreSQL) 17.5 (Ubuntu 17.5-1.pgdg24.04+1)": the number right after the first parenthesis.
+const toolMajor = (command) => majorOf((/\)\s*(\d+)/.exec(tool(command, ['--version']).stdout || '') || [])[1]);
 
 /** Runs SQL through psql on stdin (never on the command line) and returns rows of fields. */
 function query(env, sql) {

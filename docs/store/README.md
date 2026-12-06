@@ -88,6 +88,8 @@ publishing rewrites), so stock lives in `inventory-item`, which has none.
 - [EMAIL.md](EMAIL.md) — transactional email: what is sent, when, and how to switch it on
 - [BRAND.md](BRAND.md) — LAPFIRE naming: what is public, what is an internal identifier
 - [ENVIRONMENTS.md](ENVIRONMENTS.md) — staging and production environment templates
+- [../migration/LAPFIRE_MIGRATION_RUNBOOK.md](../migration/LAPFIRE_MIGRATION_RUNBOOK.md) — the step-by-step manual: staging, production infrastructure, domain migration, launch, rollback
+- [../migration/BACKEND_RELEASE_GATE.md](../migration/BACKEND_RELEASE_GATE.md) — what has been verified, with evidence, and what is blocked on external access
 - [STAGING.md](STAGING.md) — staging runbook: database role, container, first administrator, backups, domain cutover dependencies
 - [OPERATIONS.md](OPERATIONS.md) — daily use: products, stock, imports, orders, refunds, reviews, shipping, roles
 - [INTEGRATIONS.md](INTEGRATIONS.md) — Stripe and TikTok Shop setup

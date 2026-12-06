@@ -9,6 +9,13 @@
 #   docker run --env-file <file> -p 1337:1337 store-cms
 #
 # Health check for the platform:  GET /_ready  (200 only when the database answers)
+#
+# Resources: Strapi documents a minimum of 1 core and 2 GB RAM (recommended
+# 2+ cores, 4 GB+). CI runs this image under exactly that minimum.
+# Writable paths: /app/.tmp, /app/database/migrations, /app/public/uploads.
+# /app/public/uploads holds uploaded images ONLY when no R2 bucket is
+# configured; it is lost with the container unless a volume is mounted there.
+# Run ONE instance: scheduled jobs and rate limits live in the process.
 
 # ── build: compile the server and the admin panel ───────────────────────────
 # Node 24: the version the lockfile was written with and the one CI tests on.

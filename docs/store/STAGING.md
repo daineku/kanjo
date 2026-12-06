@@ -1,146 +1,88 @@
-# Staging: runbook and domain cutover
+# Staging: summary
 
-How to stand up an access-protected staging copy of LAPFIRE Parts, in the
-order the steps depend on each other. Every command here was rehearsed in
-production mode against PostgreSQL, and the container steps run in CI on every
-pull request (`CMS (production image)`).
+The step-by-step procedure, with expected output, verification and rollback for
+every step, is the runbook:
+[`docs/migration/LAPFIRE_MIGRATION_RUNBOOK.md`](../migration/LAPFIRE_MIGRATION_RUNBOOK.md),
+section B. This page is the short version and the reference for the pieces the
+repository provides.
 
-No account, hostname or credential is written here. `<…>` is a value only the
-owner of that account has.
+Nothing has been deployed. What is verified, and how, is in
+[`BACKEND_RELEASE_GATE.md`](../migration/BACKEND_RELEASE_GATE.md).
+
+## What the repository provides
+
+| Piece | File | Proven by |
+|---|---|---|
+| Production container | `cms/Dockerfile` | CI job *CMS (production image)* |
+| Database role and schema, psql | `cms/deploy/provision-database.psql.sql` | `cms/tests/provision.postgres.test.js` |
+| Database role and schema, Supabase SQL Editor | `cms/deploy/provision-database.supabase.sql` | Same test, sent as plain SQL through an ordinary client. **Not run in the Supabase dashboard itself** |
+| Backup, file check, verified restore | `cms/scripts/db-backup.js` | `cms/tests/backup.postgres.test.js` and the container rehearsal |
+| The whole sequence, locally | `cms/deploy/rehearse-container.sh` | Runs in CI on every pull request |
+
+The two provisioning files are different on purpose. The `.psql.sql` file uses
+psql commands and reads the password from the environment. The `.supabase.sql`
+file is plain SQL for a web editor; the password is typed into it once and the
+query must then be deleted. Neither is ever run in the existing shared project.
 
 ## What needs an account holder
 
-The repository cannot create these, and nobody should create them by guessing:
-
 | # | Action | Who | Cost |
 |---|---|---|---|
-| 1 | A PostgreSQL database used by the store alone (a new Supabase project, or any managed PostgreSQL 15+) | Owner | Free tier is enough for staging |
-| 2 | A container host with an always-on process and HTTPS (not a serverless function) | Owner | Depends on the host; the image needs about 512 MB of memory |
-| 3 | Preview-scope environment variables on the existing Vercel project, and a Protection Bypass for Automation token | Vercel project owner | None |
-| 4 | Stripe **test** keys and a test webhook endpoint | The merchant | None |
-| 5 | Optional: a media bucket, an email provider with a verified sending domain | Owner | Free tiers exist for both |
+| 1 | A **new** Supabase project for staging commerce | Supabase organization owner | Free plan is enough for staging |
+| 2 | A container host: one always-on instance, HTTPS, at least 1 core and 2 GB | Owner | Depends on the host; not estimated here |
+| 3 | Preview-scope variables and a Protection Bypass token on the existing Vercel project | Vercel project owner | None |
+| 4 | An R2 bucket and a bucket-scoped token | Cloudflare account owner | Free allowance covers staging |
+| 5 | Stripe **test** keys and a test webhook endpoint | The partner, in their own account | None |
+| 6 | Optional: an email provider and a verified sending domain | Owner | Free tiers exist |
 
-Never use the database the studio site shares with another project. See
-[SECURITY.md](SECURITY.md).
+## Sizing
 
-## 1. Database
+Strapi documents a minimum of **1 CPU core and 2 GB RAM**, and recommends 2+
+cores and 4 GB+. That is the baseline; the measurements below do not replace
+it.
 
-In the new database, as its owner, once:
+Measured with the production image under a 2 GB / 1 CPU limit, on an empty
+catalogue (a local run and a GitHub Actions run agree):
 
-```bash
-psql "<owner connection string>" \
-  -v cms_password="'<generated password>'" \
-  -f cms/deploy/provision-database.sql
-```
-
-It creates the role `store_cms` (login only: no superuser, no role or database
-creation, no row-level-security bypass, nothing in `public`) and the schema
-`store` that role owns. The CMS is given that role's connection string and no
-other. Strapi creates its own tables on first boot and the unique indexes that
-payments depend on straight after; if it cannot, it refuses to start.
-
-With Supabase use the direct connection or the session pooler (port 5432), not
-the transaction pooler.
-
-## 2. CMS
-
-```bash
-docker build -t store-cms cms
-```
-
-Run the image on the host with the variables in
-[ENVIRONMENTS.md](ENVIRONMENTS.md) (staging column) and:
-
-| Setting | Value |
+| | |
 |---|---|
-| Health check | `GET /_ready` — 200 only while the database answers |
-| Port | `1337` (`PORT` to change it) |
-| Instances | exactly one (scheduled jobs and rate limits are per process) |
-| Restart policy | always |
-| `ADMIN_BOOTSTRAP_EMAIL`, `ADMIN_BOOTSTRAP_PASSWORD` | first boot only — see below |
+| Ready after start | 4–9 s |
+| Memory at readiness | about 270 MiB |
+| Memory after 150 catalogue requests | about 270 MiB |
+| Stop on SIGTERM | under 2 s, exit code 0 |
+| Image size | about 1.4 GB |
 
-**The first administrator.** In production mode nobody can register through
-the admin page: `POST /admin/register-admin` answers 403. The process creates
-the first Super Admin at boot from `ADMIN_BOOTSTRAP_EMAIL` and
-`ADMIN_BOOTSTRAP_PASSWORD` (12+ characters, mixed case, a digit), and only
-while no administrator exists. After the first sign-in: change the password in
-the admin and delete both variables from the host.
+Those figures are an idle process with seed data. They say the minimum is
+comfortable for staging; they say nothing about a full catalogue, the admin
+panel in use, imports or image processing. Start staging at 2 GB / 1 core and
+production at 4 GB / 2 cores, and watch the host's memory graph. Admin builds
+happen when the image is built, not on the host.
 
-**First boot.** Read the `[store]`, `[admin]`, `[roles]` and `[integrity]`
-lines in the log. Then, in the admin: Store settings (leave *Checkout enabled*
-off), one shipping zone with a test rate, and a few products whose titles begin
-with `STAGING`.
+Connections: the pool is at most 10 (`DATABASE_POOL_MAX`), the role allows 20,
+and Supabase's smallest compute allows 60 direct connections. Persistent disk:
+none when an R2 bucket is configured.
 
-**Rollback.** Redeploy the previous image. Strapi never drops data on a
-rollback, but take a backup before every deploy:
+## Media
+
+Uploads go to the R2 bucket when all five `R2_*` variables are set, and to
+`/app/public/uploads` in the container otherwise. The rehearsal demonstrates
+both halves: an uploaded image survives a container replacement when a volume
+is mounted there, and returns 404 when it is not. R2 itself has not been
+exercised — there are no credentials — so the bucket path is configuration
+verified by unit tests, not an upload verified end to end.
+
+## Backups
 
 ```bash
-node scripts/db-backup.js backup                       # schema `store` only
+node scripts/db-backup.js backup  [file] [--label staging]
 node scripts/db-backup.js verify  <file>
-node scripts/db-backup.js restore <file> --confirm <database name>   # stop the CMS first
+node scripts/db-backup.js restore <file> --confirm <database>@<host> [--drop-extra] [--allow-different-source]
 ```
 
-`restore` replaces the schema and refuses to run unless `--confirm` names the
-database in `DATABASE_URL`.
+`verify` is a file check. `restore` replaces the schema in one transaction and
+verifies the result before committing. The guarantees and refusals are in the
+runbook, F3.
 
-## 3. Website
+## Domain cutover
 
-The pull request already has a fixed address on Vercel — the branch domain,
-which does not change between deployments — and Vercel keeps it behind its own
-sign-in and marks it `noindex`. Use that as the staging origin; do not use the
-per-deployment address.
-
-In the Vercel project, **Preview** scope only (optionally limited to the
-branch `feat/kanjo-parts-store`); do not touch Production:
-
-`STORE_CMS_URL`, `STORE_CMS_TOKEN`, `STORE_REVALIDATE_SECRET`,
-`STORE_MEDIA_URL`, `NEXT_PUBLIC_SITE_URL` (= the branch domain).
-
-On the CMS: `STOREFRONT_ORIGIN` (= the same origin, exactly),
-`STOREFRONT_REVALIDATE_URL`, `STOREFRONT_REVALIDATE_SECRET`, and
-`STOREFRONT_PROTECTION_BYPASS` (= Vercel's Protection Bypass for Automation
-token — without it Vercel answers the CMS's cache-refresh call with a login
-redirect, and price or stock changes take five minutes to appear).
-
-Redeploy the branch so the build sees the variables.
-
-## 4. Payments on staging
-
-`STRIPE_SECRET_KEY` (`sk_test_…`), `STRIPE_WEBHOOK_SECRET` (the test
-endpoint's), `STORE_ALLOW_TEST_PAYMENTS=true`. Register
-`<PUBLIC_URL>/api/storefront/payments/webhook/stripe` as the test endpoint.
-Orders made this way are flagged as test orders and excluded from reports.
-Until the keys exist, checkout stays closed; the mock provider cannot be
-enabled in production mode.
-
-## 5. Acceptance on the deployed pair
-
-Browse, search and filter by chassis; product page; cart and quantity;
-destination and shipping rate; checkout with a Stripe test card; the order
-appears paid and stock falls; order status page; refund from the admin;
-review from the order page shows *Verified Purchase* after shipping; moderate
-it; set tracking; sign in as a Fulfillment Partner and confirm what is
-hidden; restart the CMS and confirm nothing is lost.
-
-## Domain cutover: what depends on a hostname
-
-Nothing in the commerce code contains a hostname. When the LAPFIRE domain is
-known, each of these is a setting, and they change together:
-
-| Dependency | Where it is set | Note |
-|---|---|---|
-| Website origin | Vercel domain; `NEXT_PUBLIC_SITE_URL` | Canonicals, sitemap and `robots.txt` follow it |
-| Checkout return URLs | CMS `STOREFRONT_ORIGIN` | Must equal the website origin exactly or checkout closes |
-| Cache refresh | CMS `STOREFRONT_REVALIDATE_URL` | |
-| CMS and admin | Host custom domain; `PUBLIC_URL` | |
-| Media | Bucket custom domain; `R2_PUBLIC_BASE_URL`, `STORE_MEDIA_URL` | Existing image URLs are stored as paths, not hosts |
-| Stripe webhook | Stripe dashboard endpoint | Add the new endpoint before removing the old; each has its own secret |
-| TikTok Shop | Partner Center redirect and webhook URLs; `TIKTOK_CALLBACK_BASE_URL` | |
-| Email sender | Provider domain verification (SPF, DKIM, DMARC); `EMAIL_FROM` | DNS records on the new domain |
-| Links in sent emails | Built from `STOREFRONT_ORIGIN` | Old order links need the redirect below |
-| Site admin sign-in | Supabase Auth site URL and redirect allow-list | The studio site's project: change only with its owner |
-| Redirects | Old host → new host, path-preserving, permanent | Keeps `/orders/…` email links and indexed product URLs working |
-| Search engines | Change of address in Search Console; resubmit sitemap | After the redirects are live |
-
-Order references, storage keys and internal identifiers do not depend on the
-domain ([BRAND.md](BRAND.md)).
+Runbook, section D. Nothing in the commerce code contains a hostname.

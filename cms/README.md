@@ -30,9 +30,10 @@ here, then run the website with `STORE_CMS_URL=http://localhost:1337` and
 | `npm run build` / `npm start` | Production build and server |
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm test` | Compiles, then runs the unit, importer, TikTok, analytics and end-to-end suites on a throwaway SQLite database with the **mock** payment provider |
-| `npm run test:postgres` | The end-to-end suite on PostgreSQL. Needs `TEST_DATABASE_URL` pointing at a **disposable** local database |
+| `npm run test:postgres` | On PostgreSQL: the end-to-end suite, database provisioning by both paths, and the backup/restore rehearsal. Needs `TEST_DATABASE_URL` (a **disposable** local server, superuser) and `psql`/`pg_dump`/`pg_restore` on PATH |
+| `bash deploy/rehearse-container.sh` | Builds the production image and operates it locally under a memory limit: admin lock-down, upload, backup, damage, restore, container replacement. Needs Docker |
 | `npm run check` | typecheck + tests + admin build. Run before deploying |
-| `node scripts/db-backup.js` | `backup`, `verify`, `restore` for the store's PostgreSQL schema — see `docs/store/STAGING.md` |
+| `node scripts/db-backup.js` | `backup`, `verify`, `restore` for the store's PostgreSQL schema — see `docs/migration/LAPFIRE_MIGRATION_RUNBOOK.md` (C4, F3) |
 | `npm run seed:samples` | Loads eight clearly marked SAMPLE products for development. `-- --remove` deletes them |
 
 ## What is off until it is configured

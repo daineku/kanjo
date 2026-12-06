@@ -92,13 +92,21 @@ revoked); `fulfillment role verification` unit tests.
   then the first `x-forwarded-for` hop) and discards anything that is not
   shaped like an address. The CMS reads it only on routes behind the storefront
   token. Requests with no usable address share one bucket.
+- **CMS proxy trust.** With `IS_PROXIED=true` the CMS believes only the last
+  `PROXY_TRUSTED_HOPS` entries of `X-Forwarded-For` (default 1, the platform's
+  own load balancer), so a caller cannot pick its own address. Strapi's admin
+  login limit depends on this.
 - **Order lookup.** Besides the per-address limit, email guesses are capped
-  **per order** (10 per 15 minutes) whatever address they come from. A valid
-  token is never throttled.
+  **per order** (10 per 15 minutes) whatever address they come from, including
+  when a token is sent alongside. A request with a token and no email is never
+  throttled.
 - **What an order lookup returns.** Status, lines, totals, city/country and
   tracking. Never the email, street address, phone or payment identifiers.
 - **Fulfillment Partner** cannot read the customer's email, payment
-  identifiers, costs, suppliers, refunds, reviews, settings or logs.
+  identifiers, costs, suppliers, refunds, reviews, settings or logs. Order
+  lines are granted field by field, without the cost estimate, and order
+  history without its `data` (payment identifiers) and `actor` (other staff's
+  addresses). A granted child field never grants its parent.
 - **Staff alert emails** carry an order reference and what went wrong — no
   customer details.
 - **Limits are in process memory.** Correct for one CMS process, which is what
@@ -175,3 +183,39 @@ does **not** need to move: it holds no customer data and already has
 row-level security with no policies.
 
 Nothing in the shared project was read or changed during this work.
+
+## 8. Release-gate hardening pass
+
+An independent read of the backend found the defects below. Each was confirmed
+against the code, fixed, and given a regression test.
+
+| Defect | Consequence | Fix | Test |
+|---|---|---|---|
+| The production block on first-admin registration compared the path case-sensitively; the router does not | `POST /admin/Register-Admin` on a CMS with no administrator created a Super Admin | Path compared lower-cased and without trailing slashes | `hardening.test.js`; container rehearsal posts three spellings |
+| An admin refund wrote its record after changing the order | The processor's webhook for the same refund, arriving in between, deducted it a second time; a partial refund could close the order | The refund row is the claim in both paths, inserted in one transaction with the order's totals; the loser of the race completes the existing record | `a refund whose webhook arrives before the admin request finishes is deducted once`; `the refund record and the order change together or not at all` |
+| A payment event left in `processing` by a killed process was answered `200 duplicate` on redelivery | Customer charged, order never marked paid | A fresh in-flight duplicate answers 409 so the processor retries; one silent for two minutes is taken over by a conditional update | `a payment event whose processing was interrupted is retried, not acknowledged` |
+| Cancelling an unpaid web order by hand did not release its stock | Units reserved for ever | The admin transition runs the same code as an expiry | `cancelling an unpaid web order by hand returns the units its checkout held` |
+| Fulfillment Partner could read the cost estimate on order lines, payment identifiers in order history, and other staff's addresses | Contradicted this document | Field-level grants (above) | `fulfillment role field coverage` |
+| The Document Service guards did not cover `clone`, nor review creation | A paid order, a ledger row or a "verified" review could be fabricated in the admin | `clone` refused for orders, refunds and ledgers; staff-created reviews are never verified | `orders, refunds and ledgers cannot be cloned …`; `a review typed in by staff …` |
+| `CREATE UNIQUE INDEX IF NOT EXISTS` is satisfied by any index of that name | A non-unique or invalid index left by a hand-run statement would silently disable idempotency | Each index is read back from the catalog (unique, valid, columns, partial clause); a mismatch stops the boot | `refuses to start on an index that exists by name but does not enforce uniqueness`; container rehearsal |
+| Customer self-registration (users-permissions) was open | Unlimited account rows; password-reset mail attempts | Closed at every boot; boot fails if it cannot be closed | `nobody can register a customer account` |
+| A TikTok authorization link could replace a connected shop | Catalogue and stock pushed to another seller's shop | The public callback is refused while a shop is connected | `a TikTok authorization link cannot replace a connected shop` |
+| Settings (including the checkout switch), shipping rates, review moderation and administrator, role and token changes were not audited | No record of who opened checkout or added an administrator | Audit entries with field names and decisive values only | `changes to settings, shipping rates, reviews and administrators are audited` |
+| The provisioning script failed as a non-superuser administrator and could print the password in an error | Unusable on managed PostgreSQL | See the runbook, B4 | `provision.postgres.test.js` |
+| A partly configured media bucket fell back to local disk | Images lost at the next deploy, unnoticed | The boot refuses it | `media storage configuration` |
+
+### Accepted risks
+
+Known, judged acceptable for launch, and worth revisiting:
+
+| Risk | Why accepted | What would change it |
+|---|---|---|
+| Unpaid checkouts can hold stock: one address can open 10 checkouts per 10 minutes, each holding its cart for the reservation window (45 minutes by default) | Needs sustained effort for a temporary effect; nothing is lost; expiry releases the units. A per-customer cap would be evaded by changing the email | Shorten *Reservation minutes* in Store settings; add a platform firewall rule on `/api/store/checkout`; move limits to the database |
+| Rate limits live in process memory | Correct for one CMS instance, which is the only supported topology | Scaling the CMS out |
+| The website trusts `x-real-ip` and the first `x-forwarded-for` hop when it is **not** on Vercel | It runs on Vercel, where the edge header is used instead | Hosting the site elsewhere: put it behind a proxy that overwrites those headers |
+| An order can be viewed with its reference plus the email it was placed with | 40-bit reference, guesses capped per order, the view shows no email or street address | Requiring the emailed link for every lookup, once email is live |
+| A duplicate review answers "already reviewed" | Reveals that an email reviewed a product; nothing else | — |
+| The JSON body limit (16 MB, for review photos) applies to every route, including the unauthenticated webhooks | The CMS address is not published; the platform's own request limits apply first | Per-route limits if the CMS is ever exposed widely |
+| The mock payment provider has a default signing secret outside production | It cannot be enabled when `NODE_ENV=production` | — |
+| A TikTok authorization `state` is signed and expires in 30 minutes but is not bound to an administrator's session | The callback is refused while a shop is connected, which removes the takeover; the residue is binding the *first* connection to another shop, visible in the admin and the audit log | Storing the nonce server-side |
+| Uploaded files are not versioned in R2 | R2 has no versioning | A bucket lock or an off-site copy (runbook C5) |
