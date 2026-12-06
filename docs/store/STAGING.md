@@ -50,7 +50,7 @@ catalogue (a local run and a GitHub Actions run agree):
 | Memory at readiness | about 270 MiB |
 | Memory after 150 catalogue requests | about 270 MiB |
 | Stop on SIGTERM | under 2 s, exit code 0 |
-| Image size | about 1.4 GB |
+| Image size | 1.4 GB as a local Docker reports it; 249 MB as the CI runner reports it (different image stores) |
 
 Those figures are an idle process with seed data. They say the minimum is
 comfortable for staging; they say nothing about a full catalogue, the admin

@@ -1173,6 +1173,34 @@ describe('security regressions', () => {
     assert.deepEqual(await stockOf(p.sku), { onHand: 1, reserved: 0 }, 'and only once');
   });
 
+  it('a payment event that failed or never finished is reported to staff, once', async () => {
+    const checkoutLib = lib('commerce/checkout');
+    const email = lib('email/providers');
+    const table = strapi.db.metadata.get('api::payment-event.payment-event').tableName;
+    const old = new Date(Date.now() - 30 * 60 * 1000);
+    for (const [eventId, outcome] of [['evt_watch_failed', 'failed'], ['evt_watch_stuck', 'processing'], ['evt_watch_fresh', 'processing'], ['evt_watch_done', 'processed']]) {
+      await runAsSystem(() => strapi.documents('api::payment-event.payment-event').create({ data: { provider: 'mock', eventId, eventType: 'checkout.session.completed', orderReference: 'LF-WATCH001', outcome, livemode: false } }));
+      if (eventId !== 'evt_watch_fresh') await strapi.db.getConnection(table).where('event_id', eventId).update({ updated_at: old });
+    }
+    const saved = { ...process.env };
+    Object.assign(process.env, { EMAIL_PROVIDER: 'memory', EMAIL_FROM: 'orders@shop.example', EMAIL_ADMIN_TO: 'owner@shop.example' });
+    try {
+      email.memoryOutbox.length = 0;
+      const outstanding = await checkoutLib.reportUnresolvedPaymentEvents(strapi);
+      assert.ok(outstanding >= 2);
+      const alerts = () => email.memoryOutbox.filter((message) => message.to === 'owner@shop.example' && /LF-WATCH001/.test(JSON.stringify(message)));
+      assert.equal(alerts().length, 2, 'the failed and the stuck event, not the fresh or the finished one');
+      await checkoutLib.reportUnresolvedPaymentEvents(strapi);
+      assert.equal(alerts().length, 2, 'each event is reported once');
+    } finally {
+      for (const key of ['EMAIL_PROVIDER', 'EMAIL_FROM', 'EMAIL_ADMIN_TO']) {
+        if (saved[key] === undefined) delete process.env[key];
+        else process.env[key] = saved[key];
+      }
+      await strapi.db.getConnection(table).whereIn('event_id', ['evt_watch_failed', 'evt_watch_stuck', 'evt_watch_fresh', 'evt_watch_done']).del();
+    }
+  });
+
   it('email guesses are capped per order even when a token is sent alongside', async () => {
     const { reference } = await paidOrder(2, 1);
     const statuses = [];

@@ -142,6 +142,9 @@ login() {
 }
 JWT="$(login)"; [ -n "$JWT" ] && ok "administrator can sign in" || fail "administrator cannot sign in"
 
+say "Role boundary over HTTP: the Fulfillment Partner"
+CMS_URL="$URL" ADMIN_EMAIL="$ADMIN_EMAIL" ADMIN_PASSWORD="$ADMIN_PASSWORD" node "$HERE/rehearse-partner.mjs" || fail "the partner role reaches something it must not (or cannot do its job)"
+
 say "Application data and an uploaded image"
 expect "create a marker category through the admin API" 201 "$(code -X POST -H "authorization: Bearer $JWT" -H 'content-type: application/json' -d '{"name":"STAGING rehearsal marker","slug":"staging-rehearsal-marker"}' "$URL/content-manager/collection-types/api::category.category")"
 node -e "require('fs').writeFileSync(process.argv[1], Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP8z8DAwMDAxMDAwMDAAAANHQEDasKb6QAAAABJRU5ErkJggg==','base64'))" "$WORK/staging-test.png"
@@ -186,7 +189,7 @@ say "A REPLACEMENT container on the restored database and the same uploads volum
 run_cms; wait_ready
 ok "ready after ${BOOT_SECONDS}s"
 expect "financial unique indexes after restore and restart" 7 "$(sql "select count(*) from pg_indexes where schemaname = 'store' and indexname like 'store_uq_%' and indexdef ilike 'create unique index%'")"
-expect "still exactly one administrator" 1 "$(sql 'select count(*) from store.admin_users')"
+expect "the same two accounts (owner, partner) after the restore" 2 "$(sql 'select count(*) from store.admin_users')"
 JWT="$(login)"; [ -n "$JWT" ] && ok "the administrator can still sign in" || fail "the administrator cannot sign in after the restore"
 MARKER=$(curl -s -m 20 -H "authorization: Bearer $JWT" "$URL/content-manager/collection-types/api::category.category?pageSize=100" | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const r=JSON.parse(s).results||[];process.stdout.write(String(r.filter(x=>x.slug==='staging-rehearsal-marker').length))})")
 expect "the deleted record is back, read through the application" 1 "$MARKER"

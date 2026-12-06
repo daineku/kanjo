@@ -331,7 +331,7 @@ partly configured bucket rather than silently writing to local disk.
 - **Where** Operator's shell or the host's own build from the repository
   (`cms/` as the build context, `cms/Dockerfile`).
 - **Permission** Push access to the registry.
-- **Expected** An image of about 1.4 GB.
+- **Expected** An image of about 1.4 GB on disk (roughly 250 MB compressed in a registry).
 - **Verify** `docker run --rm <image> node --version` prints `v24.…`.
 - **If it fails** `npm ci` errors mean a Node version other than 24 was used to
   build; use the Dockerfile unchanged.

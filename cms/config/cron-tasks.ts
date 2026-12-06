@@ -45,6 +45,17 @@ export default {
     options: { rule: '*/15 * * * *' },
   },
 
+  // Payment events that failed or never finished: logged at error level and
+  // sent to staff once each, so a lost payment is noticed without anyone
+  // having to look for it.
+  watchPaymentEvents: {
+    task: safely('watchPaymentEvents', async (strapi) => {
+      const { reportUnresolvedPaymentEvents } = await import('../src/commerce/checkout');
+      await reportUnresolvedPaymentEvents(strapi);
+    }),
+    options: { rule: '*/10 * * * *' },
+  },
+
   // Second and later attempts for transactional emails whose first attempt
   // failed. Does nothing at all while email is not configured.
   retryEmails: {

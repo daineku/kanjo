@@ -406,6 +406,34 @@ async function takeOverStaleEvent(strapi: Core.Strapi, eventId: string): Promise
   return Number(claimed) > 0;
 }
 
+export const UNRESOLVED_EVENT_MS = 10 * 60 * 1000;
+
+/**
+ * Payment events that did not finish: FAILED, or left in `processing` for ten
+ * minutes. Each is a payment the processor reported and the store has not
+ * acted on. They are written to the log at error level and sent to staff,
+ * once per event, with what to do: resend the event from the processor.
+ * Returns how many are outstanding.
+ */
+export async function reportUnresolvedPaymentEvents(strapi: Core.Strapi, sinceMs = 7 * 24 * 60 * 60 * 1000): Promise<number> {
+  const since = new Date(Date.now() - sinceMs).toISOString();
+  const cutoff = new Date(Date.now() - UNRESOLVED_EVENT_MS).toISOString();
+  const events: any[] = await strapi.documents(EVENT_LOG as any).findMany({
+    filters: { $or: [{ outcome: 'failed' }, { outcome: 'processing' }], updatedAt: { $gt: since, $lt: cutoff } },
+    limit: 50,
+  } as any);
+  for (const event of events) {
+    strapi.log.error(`[payments] event ${event.eventId} (${event.eventType}) for ${event.orderReference ?? 'an unknown order'} is ${event.outcome} and unresolved. Resend it from the payment processor.`);
+    await alertAdmins(strapi, {
+      kind: 'payment.event_unresolved',
+      orderReference: event.orderReference ?? undefined,
+      message: `A payment event (${event.eventType}) was received but not completed (${event.outcome}). The customer may have paid for an order that is not marked paid. Open the event in the payment processor dashboard and resend it; resending is safe.`,
+      eventKey: String(event.eventId),
+    });
+  }
+  return events.length;
+}
+
 /**
  * Processes one verified payment event. Returns a short outcome for the log.
  * Throws only on an unexpected failure — the controller then answers 500 and
