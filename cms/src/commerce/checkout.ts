@@ -309,63 +309,91 @@ async function markPaid(strapi: Core.Strapi, providerId: string, event: PaymentE
     }
   }
 
-  const fromStatus = order.status;
-  if (fromStatus !== 'pending_payment' && fromStatus !== 'cancelled') return `already ${fromStatus}`;
-
+  /**
+   * THE CLAIM IS RETRIED AGAINST A FRESH READ.
+   *
+   * The UPDATE below is conditional on the status this function READ. If an
+   * expiry (or the sweeper) cancels the order between that read and the
+   * UPDATE, the claim matches nothing - and the first version returned
+   * "already processed" there, leaving a PAID order cancelled, with nothing
+   * retrying it. It showed up as an intermittent failure of the
+   * payment-versus-expiry test on PostgreSQL.
+   *
+   * A failed claim now means "the order moved": read it again and decide again.
+   * Cancelled is reinstated (the reservation is gone, so stock is sold
+   * unreserved and any shortfall reported); paid is somebody else's success.
+   * Three attempts is far more than two racing writers need; if they are ever
+   * exhausted this throws, so the event is recorded as failed and the
+   * processor delivers it again rather than the payment being dropped.
+   */
+  let current = order;
+  let fromStatus = current.status;
+  let done = false;
   const conflicts: string[] = [];
-  const done = await strapi.db.transaction(async ({ trx }) => {
-    const claimed = await (strapi.db as any)
-      .getConnection('orders')
-      .transacting(trx)
-      .where({ document_id: order.documentId, status: fromStatus })
-      .update({
-        status: 'paid',
-        payment_status: 'paid',
-        stock_state: 'committed',
-        paid_at: new Date(),
-        payment_intent_id: event.paymentIntentId ?? null,
-        updated_at: new Date(),
-      });
-    if (Number(claimed) === 0) return false;
-
-    for (const item of order.items ?? []) {
-      if (item.fulfilmentType !== 'in_stock') continue;
-      const context = { orderReference: order.reference, channel: 'web' as const };
-      if (fromStatus === 'pending_payment' && order.stockState === 'reserved') {
-        if (await commitReserved(strapi, trx, item.sku, item.quantity, context)) continue;
-      }
-      // The reservation is gone — the checkout expired and was released, and
-      // then the payment arrived anyway. The customer has paid, so the sale
-      // stands; whether units remain is reported, not assumed.
-      const outcome = await sellUnreserved(strapi, trx, item.sku, item.quantity, 'sale', context);
-      if (outcome !== 'ok') conflicts.push(`${item.sku}: ${outcome}`);
+  for (let attempt = 0; attempt < 3 && !done; attempt += 1) {
+    if (attempt > 0) {
+      const fresh = await findOrderByReference(strapi, order.reference);
+      if (!fresh) return 'no matching order';
+      current = fresh;
     }
+    fromStatus = current.status;
+    if (fromStatus !== 'pending_payment' && fromStatus !== 'cancelled') return `already ${fromStatus}`;
+    conflicts.length = 0;
 
-    // Popularity for sorting only; never displayed. Raw SQL on BOTH product
-    // rows (draft and published share document_id) so a later publish keeps it.
-    for (const item of order.items ?? []) {
-      if (!item.productDocumentId) continue;
-      await (strapi.db as any)
-        .getConnection('products')
+    done = await strapi.db.transaction(async ({ trx }) => {
+      const claimed = await (strapi.db as any)
+        .getConnection('orders')
         .transacting(trx)
-        .where('document_id', item.productDocumentId)
-        .update({ units_sold: strapi.db.connection.raw('COALESCE(units_sold, 0) + ?', [item.quantity]) });
-    }
+        .where({ document_id: current.documentId, status: fromStatus })
+        .update({
+          status: 'paid',
+          payment_status: 'paid',
+          stock_state: 'committed',
+          paid_at: new Date(),
+          payment_intent_id: event.paymentIntentId ?? null,
+          updated_at: new Date(),
+        });
+      if (Number(claimed) === 0) return false;
 
-    await addEvent(strapi, order, {
-      kind: 'status_changed',
-      fromStatus,
-      toStatus: 'paid',
-      message: fromStatus === 'cancelled' ? 'Payment arrived after the checkout had expired; order reinstated.' : 'Payment confirmed.',
-      data: { eventId: event.id, paymentIntentId: event.paymentIntentId },
+      for (const item of current.items ?? []) {
+        if (item.fulfilmentType !== 'in_stock') continue;
+        const context = { orderReference: current.reference, channel: 'web' as const };
+        if (fromStatus === 'pending_payment' && current.stockState === 'reserved') {
+          if (await commitReserved(strapi, trx, item.sku, item.quantity, context)) continue;
+        }
+        // The reservation is gone — the checkout expired and was released, and
+        // then the payment arrived anyway. The customer has paid, so the sale
+        // stands; whether units remain is reported, not assumed.
+        const outcome = await sellUnreserved(strapi, trx, item.sku, item.quantity, 'sale', context);
+        if (outcome !== 'ok') conflicts.push(`${item.sku}: ${outcome}`);
+      }
+
+      // Popularity for sorting only; never displayed. Raw SQL on BOTH product
+      // rows (draft and published share document_id) so a later publish keeps it.
+      for (const item of current.items ?? []) {
+        if (!item.productDocumentId) continue;
+        await (strapi.db as any)
+          .getConnection('products')
+          .transacting(trx)
+          .where('document_id', item.productDocumentId)
+          .update({ units_sold: strapi.db.connection.raw('COALESCE(units_sold, 0) + ?', [item.quantity]) });
+      }
+
+      await addEvent(strapi, current, {
+        kind: 'status_changed',
+        fromStatus,
+        toStatus: 'paid',
+        message: fromStatus === 'cancelled' ? 'Payment arrived after the checkout had expired; order reinstated.' : 'Payment confirmed.',
+        data: { eventId: event.id, paymentIntentId: event.paymentIntentId },
+      });
+      if (conflicts.length > 0) {
+        await addEvent(strapi, current, { kind: 'stock', message: `STOCK CONFLICT: ${conflicts.join('; ')}. Contact the customer.`, data: { conflicts } });
+      }
+      return true;
     });
-    if (conflicts.length > 0) {
-      await addEvent(strapi, order, { kind: 'stock', message: `STOCK CONFLICT: ${conflicts.join('; ')}. Contact the customer.`, data: { conflicts } });
-    }
-    return true;
-  });
+  }
 
-  if (!done) return 'already processed';
+  if (!done) throw new Error(`payment for ${order.reference} could not be applied: the order kept changing state`);
   if (conflicts.length > 0) {
     await audit(strapi, { action: 'inventory.oversold_on_payment', subjectType: 'order', subjectId: order.reference, data: { conflicts } });
     await alertAdmins(strapi, { kind: 'inventory.stock_conflict', orderReference: order.reference, message: `The order is paid but stock was not available for: ${conflicts.join('; ')}. Recount and contact the customer.`, eventKey: event.id });

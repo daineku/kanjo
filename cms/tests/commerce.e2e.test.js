@@ -1036,6 +1036,22 @@ describe('database integrity under concurrency', () => {
     assert.deepEqual(await stockOf(p.sku), { onHand: 0, reserved: 0 });
   });
 
+  it('a payment is never lost to an expiry that lands between its read and its claim', async () => {
+    // The single race above passed or failed by timing. This forces the gap:
+    // the expiry is delivered first on half the rounds and concurrently on the
+    // rest, twenty times, and every order must end paid with its unit sold once.
+    for (let round = 0; round < 20; round += 1) {
+      const p = await product({}, { stock: 1 });
+      const { body } = await checkout([{ sku: p.sku, quantity: 1 }]);
+      const paid = () => webhook({ id: `evt_gap_paid_${body.reference}`, rawType: 'checkout.session.completed', kind: 'paid', orderReference: body.reference, amountMinor: 9000, currency: 'USD' });
+      const expired = () => webhook({ id: `evt_gap_exp_${body.reference}`, rawType: 'checkout.session.expired', kind: 'expired', orderReference: body.reference });
+      if (round % 2 === 0) await Promise.all([expired(), paid()]);
+      else await Promise.all([paid(), expired()]);
+      assert.equal((await order(body.reference)).status, 'paid', `round ${round}`);
+      assert.deepEqual(await stockOf(p.sku), { onHand: 0, reserved: 0 }, `round ${round}`);
+    }
+  });
+
   it('every order state transition is enforced the same way on this database', async () => {
     const { o } = await paidOrder(2, 1);
     const move = (data) => asAdmin(strapi, () => strapi.documents('api::order.order').update({ documentId: o.documentId, data }));
