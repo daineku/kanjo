@@ -1,0 +1,30 @@
+/* The parts store — the only store styles loaded outside the store's own
+   routes: the header cart link and the homepage promo. Imported by those two
+   components, so a deployment with the store switched off renders neither and
+   the rules are inert. */
+
+/* ── Header cart link ───────────────────────────────────────────────────── */
+/* Its type is set with the header's navigation in production-tuning.css; this
+   sheet only places the count. */
+
+.k-store-cartlink {
+  gap: 6px;
+  flex: 0 0 auto;
+}
+
+.k-store-cartlink-count:empty {
+  display: none;
+}
+
+.k-store-cartlink-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  background: var(--k-accent);
+  color: var(--k-on-accent);
+  font-size: 11px;
+  letter-spacing: 0;
+}

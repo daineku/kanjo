@@ -1,4 +1,3 @@
-import { Reveal } from '@/components/motion/Reveal'
 import { EmptyNotice, Section } from '@/components/kanjo/Section'
 import { TikTokEmbed } from '@/components/tiktok/TikTokEmbed'
 import { real } from '@/lib/content/placeholder'
@@ -49,12 +48,12 @@ export function TikTokSection({
     <Section id={id} header={header} width="wide">
       {/* A small travel distance: the module's height changes if the embed is
           revealed, and a reveal should not fight the box it is revealing. */}
-      <Reveal className="k-tiktok-reveal" distance={16}>
+      <div className="k-tiktok-reveal">
         <TikTokEmbed
           handle={handle}
           profileUrl={tikTokProfileUrl(handle)}
         />
-      </Reveal>
+      </div>
     </Section>
   )
 }

@@ -12,6 +12,9 @@
    ========================================================================== */
 
 @import 'tailwindcss';
+/* The Strapi commerce backend lives in /cms with its own toolchain; keep
+   Tailwind's source scan out of it. */
+@source not "../cms";
 
 /* ── Fonts ────────────────────────────────────────────────────────────────
    The three design families named by UI_Canon/Tokens/typography.json, served
@@ -46,73 +49,55 @@
   font-style: normal;
   font-display: swap;
 }
-@font-face {
-  font-family: 'Iceland';
-  src:
-    url('/fonts/Iceland-Regular.woff2') format('woff2'),
-    url('/fonts/Iceland-Regular.ttf') format('truetype');
-  font-weight: 400;
-  font-style: normal;
-  font-display: swap;
-}
-@font-face {
-  font-family: 'Iceberg';
-  src:
-    url('/fonts/Iceberg-Regular.woff2') format('woff2'),
-    url('/fonts/Iceberg-Regular.ttf') format('truetype');
-  font-weight: 400;
-  font-style: normal;
-  font-display: swap;
-}
-
+/* The body and label face is the platform's own sans-serif: no download, no
+   swap, and nothing that reads as a game interface. Big Shoulders Display is the
+   one webfont, kept for headings. */
 
 :root {
-  /* ── Colour — UI_Canon/Tokens/colors.json, verbatim ──────────────────── */
-  --k-background: #000003;
-  --k-panel: #242425;
-  --k-panel-selected: #333333;
-  /* THE ACCENT FAMILY IS RED. The canon's colors.json also carries a green
-     "positive" pair (#34C759 / #7DFF68) which the first build used for selection,
-     hover and focus; the owner rejected the green treatment for the web, so the
-     site's whole selection vocabulary now sits on the canon's accent red. The
-     four derived steps below are CANONICAL EXTENSIONS: one hue, varied only in
-     brightness and alpha, so every state reads as the same red. */
-  --k-accent: #e84a4a;
-  /* hover / focus / link text: the same red lifted, ~6.9:1 on the ground */
-  --k-accent-bright: #ff6f6f;
-  /* pressed, quiet borders, the darker end of a gradient */
-  --k-accent-deep: #b23a3a;
-  /* subtle glow behind a selected or lit element */
-  --k-accent-glow: rgb(232 74 74 / 0.32);
-  /* a highlight fill, e.g. the selected panel wash */
-  --k-accent-tint: rgb(232 74 74 / 0.1);
-  --k-text-primary: #ffffff;
-  --k-divider: #242425;
-  --k-warning: #e84a4a;
+  /* ── Colour: one monochrome scale ───────────────────────────────────────
+     The interface is black, white and neutral grey. Colour belongs to the
+     photographs, the liveries and the product pictures, which are never
+     filtered. The only hue in the interface is functional: --k-danger for an
+     error or a warning that must not be missed.
 
-  /* ── Opacity — UI_Canon/Tokens/opacity.json, verbatim ───────────────── */
+     Contrast on --k-background (#090909), WCAG 2.1:
+       --k-text-primary    #f5f5f5   18.3:1
+       --k-text-secondary  #a8a8a8    8.4:1
+       --k-text-tertiary   #8c8c8c    5.9:1   (AA for small text)
+       --k-danger          #ff7b72    7.9:1                                  */
+  --k-background: #090909;
+  --k-surface: #111111;
+  --k-elevated: #171717;
+  --k-panel: #171717;
+  --k-panel-selected: #1f1f1f;
+  --k-text-primary: #f5f5f5;
+  --k-text-secondary: #a8a8a8;
+  --k-text-tertiary: #8c8c8c;
+  --k-text-disabled: #5c5c5c;
+  --k-divider: #2a2a2a;
+  --k-divider-strong: #3d3d3d;
+  /* "Accent" is the interactive white. The names are kept because every
+     component already reads them; the values are what changed. */
+  --k-accent: #f5f5f5;
+  --k-accent-bright: #ffffff;
+  --k-accent-deep: #d0d0d0;
+  --k-accent-glow: transparent;
+  --k-accent-tint: rgb(255 255 255 / 0.05);
+  --k-on-accent: #090909;
+  --k-danger: #ff7b72;
+  --k-danger-tint: rgb(255 123 114 / 0.08);
+  --k-warning: var(--k-danger);
+
+  /* ── Opacity ─────────────────────────────────────────────────────────── */
   --k-opacity-opaque: 1;
-  --k-opacity-secondary: 0.5;
-  --k-opacity-panel-fill: 0.1;
-  --k-opacity-disabled: 0.25;
+  --k-opacity-secondary: 0.66;
+  --k-opacity-panel-fill: 1;
+  --k-opacity-disabled: 0.4;
   --k-opacity-scrim: 0.72;
 
-  /* Composited text colours. The canon states textSecondary as #FFFFFF80 and
-     disabled as #FFFFFF40 — the same two opacities above, applied to white. */
-  --k-text-secondary: rgb(255 255 255 / 0.5);
-  --k-text-disabled: rgb(255 255 255 / 0.25);
-  /* CANONICAL EXTENSION: a third text step. The canon has two (opaque, 0.5) and
-     long-form web copy needs a rank between "label" and "body" that a running
-     page can use for de-emphasised metadata without reaching for disabled. */
-  --k-text-tertiary: rgb(255 255 255 / 0.34);
-
-  /* Panel fills, pre-composited at the canon's panelFill opacity so a surface
-     can be painted with one declaration. */
-  --k-surface-panel: rgb(36 36 37 / 0.1);
-  --k-surface-panel-selected: rgb(51 51 51 / 0.1);
-  /* The wedge band and left rule are drawn at 0.7 in every canon panel SVG
-     (UI_Canon/Assets/Panels/navigation_wedge*.svg, opacity="0.7"). */
-  --k-wedge-opacity: 0.7;
+  --k-surface-panel: var(--k-surface);
+  --k-surface-panel-selected: var(--k-elevated);
+  --k-wedge-opacity: 1;
 
   /* ── Spacing — UI_Canon/Tokens/spacing.json, verbatim reference px ───── */
   --k-space-xs: 4px;
@@ -133,10 +118,10 @@
   --k-wedge-height: 37.1543px;
 
   /* ── Borders — UI_Canon/Tokens/borders.json, verbatim ───────────────── */
-  --k-divider-width: 2.869px;
+  --k-divider-width: 2px;
   --k-thin-width: 1px;
   --k-control-radius: 0px;
-  --k-field-radius: 3px;
+  --k-field-radius: 0px;
   --k-touch-target-min: 44px;
 
   /* ── Motion — UI_Canon/Tokens/motion.json, verbatim ────────────────── */
@@ -155,8 +140,8 @@
      game's reading column, and it also lands on a 65-75ch measure, which is
      what long-form web copy wants. The wide track is the widest canon element
      plus two screen-safe margins, for media grids only. */
-  --k-content: 930px;
-  --k-content-wide: 1440px;
+  --k-content: 760px;
+  --k-content-wide: 1320px;
 
   /* ── Typography — UI_Canon/Tokens/typography.json ────────────────────────
      families: display = Big Shoulders Display ExtraBold 800
@@ -169,28 +154,28 @@
      viewports scroll before typography shrinks" — so the floors stay legible
      rather than shrinking to fit. */
   --k-font-display: 'Big Shoulders Display', 'Arial Narrow', system-ui, sans-serif;
-  --k-font-technical: 'Iceland', 'Consolas', ui-monospace, monospace;
-  --k-font-alternate: 'Iceberg', 'Iceland', system-ui, sans-serif;
+  --k-font-technical: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --k-font-alternate: var(--k-font-technical);
 
   /* navigationTitle: display 800, 24px, tracking 1.8, line-height 35.538 */
-  --k-nav-title-size: 24px;
-  --k-nav-title-tracking: 1.8px;
+  --k-nav-title-size: 22px;
+  --k-nav-title-tracking: 0.02em;
   /* navigationSubtitle: technical 400, 16px, tracking 1.2, line-height 19 */
-  --k-nav-subtitle-size: 16px;
-  --k-nav-subtitle-tracking: 1.2px;
+  --k-nav-subtitle-size: 13px;
+  --k-nav-subtitle-tracking: 0.04em;
   /* body / aboutBody: technical 400, 18px, line-height 22 / 24 */
-  --k-body-size: 18px;
-  --k-body-leading: 24px;
+  --k-body-size: 16px;
+  --k-body-leading: 26px;
   /* smallLabel / settingsValue: technical 400, 14px, line-height 17 */
-  --k-small-size: 14px;
-  --k-small-tracking: 1.2px;
+  --k-small-size: 12px;
+  --k-small-tracking: 0.08em;
   /* moneyValue / levelValue: display 800, 36px, tracking 0, line-height 43 */
   --k-value-size: 36px;
   /* modalTitle / actionLabel / settingsLabel: display 800, 18px, lh 22 */
   --k-action-size: 18px;
   /* serviceItemTitle: display 800, 18px, tracking 1.35, line-height 26.654 */
   --k-item-title-size: 18px;
-  --k-item-title-tracking: 1.35px;
+  --k-item-title-tracking: 0.02em;
 }
 
 @theme inline {
@@ -240,7 +225,7 @@ body {
 
 ::selection {
   background: var(--k-accent);
-  color: var(--k-background);
+  color: var(--k-on-accent);
 }
 
 img,
@@ -253,8 +238,8 @@ svg {
 /* Focus. Visible, keyboard-only, and drawn in the site's own selection red
    so it reads as the game's focus treatment rather than a browser default. */
 :focus-visible {
-  outline: var(--k-divider-width) solid var(--k-accent-bright);
-  outline-offset: 2px;
+  outline: 2px solid var(--k-accent-bright);
+  outline-offset: 3px;
 }
 :focus:not(:focus-visible) {
   outline: none;
@@ -926,8 +911,8 @@ svg {
 }
 
 .k-rt-list li strong {
-  color: var(--k-accent-bright);
-  font-weight: 400;
+  color: var(--k-text-primary);
+  font-weight: 600;
 }
 
 .k-rt-quote {
@@ -952,7 +937,8 @@ svg {
 }
 
 .k-rt code {
-  font-family: var(--k-font-technical);
+  font-family: ui-monospace, 'SFMono-Regular', Consolas, monospace;
+  font-size: 0.92em;
   color: var(--k-accent-bright);
 }
 
@@ -974,15 +960,12 @@ svg {
    from the canon's own accent-of-attention: the selection colour (red here), which is
    already what this design uses to mean "this one". */
 .k-rt strong {
-  color: var(--k-accent-bright);
-  font-weight: 400;
+  color: var(--k-text-primary);
+  font-weight: 600;
 }
 
 .k-rt em {
-  font-style: normal;
-  color: var(--k-text-primary);
-  letter-spacing: var(--k-small-tracking);
-  opacity: var(--k-opacity-secondary);
+  font-style: italic;
 }
 
 .k-article-cover {
@@ -1249,9 +1232,9 @@ svg {
   background:
     linear-gradient(
       to bottom,
-      rgb(0 0 3 / 0.35) 0%,
-      rgb(0 0 3 / 0.2) 35%,
-      rgb(0 0 3 / 0.82) 100%
+      rgb(9 9 9 / 0.35) 0%,
+      rgb(9 9 9 / 0.2) 35%,
+      rgb(9 9 9 / 0.82) 100%
     );
 }
 
@@ -1259,9 +1242,9 @@ svg {
   background:
     linear-gradient(
       to bottom,
-      rgb(0 0 3 / 0.62) 0%,
-      rgb(0 0 3 / 0.5) 35%,
-      rgb(0 0 3 / 0.92) 100%
+      rgb(9 9 9 / 0.62) 0%,
+      rgb(9 9 9 / 0.5) 35%,
+      rgb(9 9 9 / 0.92) 100%
     );
 }
 
@@ -1330,7 +1313,7 @@ svg {
       to bottom,
       rgb(36 36 37 / 0.14) 0%,
       rgb(36 36 37 / 0.05) 60%,
-      rgb(0 0 3 / 0) 100%
+      rgb(9 9 9 / 0) 100%
     );
 }
 
@@ -1537,7 +1520,7 @@ svg {
   gap: var(--k-space-lg);
   padding: clamp(12px, 2.5vw, var(--k-screen-safe));
   /* The canon's scrim, Tokens/opacity.json. */
-  background: rgb(0 0 3 / 0.72);
+  background: rgb(9 9 9 / 0.72);
   backdrop-filter: blur(2px);
   animation: k-viewer-in var(--k-motion-modal-in) var(--k-ease-out);
 }
@@ -1605,7 +1588,7 @@ svg {
   min-height: var(--k-touch-target-min);
   min-width: var(--k-touch-target-min);
   padding: var(--k-space-sm) var(--k-space-lg);
-  background: rgb(0 0 3 / 0.72);
+  background: rgb(9 9 9 / 0.72);
   color: var(--k-text-primary);
   border: 0;
   border-left: var(--k-divider-width) solid var(--k-divider);
@@ -1704,7 +1687,7 @@ svg {
      costs the hero nothing and only asserts itself where there is something
      bright behind it. A backdrop-filter would look better still and would cost
      a continuously-composited layer for the life of the page. */
-  background: rgb(0 0 3 / 0.72);
+  background: rgb(9 9 9 / 0.72);
   color: var(--k-text-secondary);
   text-decoration: none;
   font-family: var(--k-font-display);
@@ -2061,7 +2044,6 @@ svg {
   height: auto;
   /* The logo is white with a black key line; over a lit night image a faint
      red bloom beneath it is what keeps it from floating. One shadow, static. */
-  filter: drop-shadow(0 6px 28px var(--k-accent-glow));
 }
 
 /* The media layer's motion wrapper. It must fill the hero's crop box exactly,

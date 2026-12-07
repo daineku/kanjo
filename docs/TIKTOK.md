@@ -199,7 +199,7 @@ itself is reported by the browser as a failed resource load.
 All of it originates from a cross-origin frame or from the provider's own
 answer, none of it is ours, and the module is designed around it. The checks
 attribute console output **by frame**, so this noise does not mask a real
-error in our own document. See `scripts/check-motion.mjs`.
+error in our own document. (The Playwright check that covered this was removed with the animation layer.)
 
 ---
 

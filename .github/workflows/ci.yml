@@ -1,0 +1,159 @@
+# Checks for every pull request and every push to main.
+#
+# Four independent jobs, so a failure names the part that broke:
+#
+#   site            the Next.js website: secret scan, typecheck, lint, unit tests, production build
+#   cms             the Strapi commerce backend on SQLite: typecheck, every suite, admin build
+#   cms-postgres    on PostgreSQL 17: the commerce end-to-end suite (constraints,
+#                   concurrency, refunds), database provisioning by both supported
+#                   paths as a non-superuser administrator, and the backup and
+#                   restore rehearsal
+#   cms-image       the production container, built and then operated: memory and
+#                   CPU limits, closed first-admin registration, graceful stop,
+#                   an upload, a backup, damage, a restore, a REPLACEMENT
+#                   container, and the financial indexes after all of it
+#
+# Nothing here deploys, contacts a cloud service or holds a secret: the payment
+# provider is the mock, email is captured in memory, and every database is a
+# container that exists for the length of the job. Deployment stays with
+# Vercel's Git integration, exactly as before.
+
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  site:
+    name: Website
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci
+      # The repository is public: nothing shaped like a credential may be tracked.
+      - name: Secret scan
+        run: node scripts/scan-secrets.mjs --self-test && node scripts/scan-secrets.mjs
+      # typecheck + lint + unit tests + production build, with no environment:
+      # the store is off and the content source is the repository's own files.
+      - run: npm run check
+      # The same build with the store switched ON against a backend that does
+      # not answer: the store must degrade to "temporarily unavailable" and the
+      # build must still succeed. A storefront that cannot build without its
+      # CMS would take the whole site down with it.
+      - name: Build with the store enabled and the backend unreachable
+        run: npm run build
+        env:
+          STORE_CMS_URL: http://localhost:9
+          STORE_CMS_TOKEN: ci-placeholder-token-not-a-secret-0123456789
+          NEXT_PUBLIC_SITE_URL: https://ci.example
+
+  cms:
+    name: CMS (SQLite)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: cms
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: cms/package-lock.json
+      - run: npm ci
+      # typecheck + unit, importer, TikTok, analytics and end-to-end suites + admin build
+      - run: npm run check
+
+  cms-postgres:
+    name: CMS (PostgreSQL)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: cms
+    services:
+      postgres:
+        # Match the major version of the production database when it is chosen.
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: store_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      # A throwaway service container. The suite creates and drops its own
+      # schema and refuses to run against anything but localhost.
+      TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/store_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: cms/package-lock.json
+      - run: npm ci
+      # pg_dump refuses a server newer than itself, and the runner ships an older
+      # client than the database under test.
+      - name: PostgreSQL 17 client tools
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg-17.list >/dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client-17
+          echo /usr/lib/postgresql/17/bin >> "$GITHUB_PATH"
+          /usr/lib/postgresql/17/bin/pg_dump --version
+      # commerce end-to-end + provisioning (psql and SQL Editor paths) + backup/restore rehearsal
+      - run: npm run test:postgres
+
+  # The production container, operated the way a host and an operator would.
+  # One script does it, so the same rehearsal runs on a laptop:
+  # cms/deploy/rehearse-container.sh.
+  cms-image:
+    name: CMS (production image)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      # pg_dump refuses a server newer than itself, and the runner ships an older
+      # client than the database under test.
+      - name: PostgreSQL 17 client tools
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg-17.list >/dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client-17
+          echo /usr/lib/postgresql/17/bin >> "$GITHUB_PATH"
+          /usr/lib/postgresql/17/bin/pg_dump --version
+      # 2 GB and one CPU: the minimum Strapi documents for a deployment.
+      - name: Build, boot, back up, damage, restore, replace
+        run: bash cms/deploy/rehearse-container.sh
+        env:
+          CMS_MEMORY: 2g
+          CMS_CPUS: "1"
+          POSTGRES_IMAGE: postgres:17

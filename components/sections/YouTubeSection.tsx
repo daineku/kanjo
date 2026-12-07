@@ -1,5 +1,3 @@
-import { ClipReveal } from '@/components/motion/ClipReveal'
-import { Reveal } from '@/components/motion/Reveal'
 import { EmptyNotice, Section } from '@/components/kanjo/Section'
 import { VideoEmbed } from '@/components/kanjo/VideoEmbed'
 import { real } from '@/lib/content/placeholder'
@@ -83,7 +81,7 @@ export function YouTubeSection({
 
     return (
       <Section id={id} header={header} width="wide">
-        <Reveal stagger={0.08} distance={20}>
+        <div>
           {channelUrl ? (
             <p style={{ margin: 0 }}>
               <a
@@ -98,7 +96,7 @@ export function YouTubeSection({
           ) : (
             <EmptyNotice>NO YOUTUBE CHANNEL CONFIGURED</EmptyNotice>
           )}
-        </Reveal>
+        </div>
       </Section>
     )
   }
@@ -123,7 +121,7 @@ export function YouTubeSection({
 
   return (
     <Section id={id} header={header} width="wide">
-      <ClipReveal>
+      <>
         <VideoEmbed
           ratio={ratio}
           sizes="(max-width: 1440px) 100vw, 1440px"
@@ -142,10 +140,10 @@ export function YouTubeSection({
             order: 0,
           }}
         />
-      </ClipReveal>
+      </>
 
       {(title || description || channelUrl) && (
-        <Reveal stagger={0.06} distance={18} className="k-video-meta">
+        <div className="k-video-meta">
           {title && <p className="k-item-title">{title}</p>}
           {description && (
             <p className="k-body" style={{ color: 'var(--k-text-secondary)', margin: 0 }}>
@@ -164,7 +162,7 @@ export function YouTubeSection({
               </a>
             </p>
           )}
-        </Reveal>
+        </div>
       )}
     </Section>
   )

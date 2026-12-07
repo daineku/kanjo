@@ -1,116 +1,65 @@
 import Image from 'next/image'
+import Link from 'next/link'
 import type { CSSProperties } from 'react'
 
 import { HeroStill } from '@/components/kanjo/HeroStill'
 import { HeroVideo } from '@/components/kanjo/HeroVideo'
-import { WedgeCard } from '@/components/kanjo/WedgeCard'
-import { HeroMotion } from '@/components/motion/HeroMotion'
-import { LocalizedInlineCopy } from '@/components/i18n/LocalizedHomeCopy'
-import { isPlaceholder } from '@/lib/content/placeholder'
-import type { HeroConfig, LinkBlock, SiteSettings } from '@/lib/content/types'
+import { GAME_NAME, GAME_PATH, SITE_NAME } from '@/lib/brand'
+import type { HeroConfig } from '@/lib/content/types'
 import { MOBILE_HERO_MEDIA_QUERY, MOBILE_HERO_VIDEO } from '@/lib/media/mobileHeroVideo'
+import { STORE_TITLE } from '@/lib/store/brand'
 
 /**
- * The hero: media, treatment, UI. The canon's own composition.
+ * The homepage's first screen: the photograph, then what LAPFIRE is.
  *
- * THE BACKGROUND IS NOT BLACK BY DESIGN. `Screens/MainMenu/layout.json` names
- * its background `reference: "figma_placeholder_black"` with
- * `mandatoryProductionBackground: false` and `defaultTreatment: {mode: "dim"}`;
- * `Responsive/background_layers.json` states that "black visible in Figma
- * screenshots is generally a presentation placeholder, not mandatory production
- * content"; `Screens/Pause/layout.json` spells the composition out as "paused
- * gameplay frame + optional treatment + UI".
+ * ── THE MEDIA IS THE EXISTING MEDIA ─────────────────────────────────────────
  *
- * The first build reproduced the placeholder and treated it as the design. The
- * measurable result: at 1920x1080 the hero was 778px tall with 270px of empty
- * black above the title, at 768x1024 that was 359px, the first screen contained
- * zero images, and a visitor had no way to tell the site was about a game.
+ * The background comes from the hero block in the content document, exactly as
+ * before: the wide still on a desktop, and on a phone the project's own
+ * footage of the Civic on the highway at night (lib/media/mobileHeroVideo.ts).
+ * Nothing about how it loads has changed:
  *
- * So the media layer is now a real, first-class layer. With no footage yet it
- * renders a NEUTRAL field at the exact footprint real media will occupy — not a
- * fabricated screenshot, and not a void. Adding a still or a loop later is a
- * content change, not a layout change.
+ *   - the still is server-rendered, `priority`, and is the first paint
+ *   - one <picture> picks the desktop still or the footage's first frame, so
+ *     only one of them is requested
+ *   - the loop is requested after `load`, below the breakpoint only, muted,
+ *     inline, and never under prefers-reduced-motion
  *
- * Autoplay video, when configured, is muted + playsInline + poster-backed +
- * `preload="none"`, and is not rendered at all under prefers-reduced-motion —
- * see HeroVideo, which explains why that needs a matchMedia gate rather than a
- * CSS media query. The poster is a server-rendered layer of its own, so the
- * reduced-motion hero is complete and issues no video request.
+ * No loader, no intro, no entrance animation: the copy below is in the HTML
+ * and visible in the first frame.
  *
- * ── THE PHONE HERO IS THE FOOTAGE, THEN THE INTRODUCTION ────────────────────
+ * ── THE COPY IS THE SITE'S, AND IT IS IN CODE ───────────────────────────────
  *
- * Below 768px the composition changes without the markup changing. The media
- * layer becomes the whole first screen — the real Civic, shot on the highway at
- * night (lib/media/mobileHeroVideo.ts), with nothing over it but the channel
- * rail — and the UI group that overlays the lower third on desktop flows BELOW
- * it instead, on the site's black, as the introduction: the subtitle set as
- * the headline, then the description. One section, one set of copy, no
- * duplicated text for a crawler to weigh twice; the stylesheet decides where
- * it sits (app/production-tuning.css, "Phone hero"). The H1 stays in the
- * document throughout — it is the page's name — and only the logo leaves the
- * phone's first screen.
- *
- * The loop applies whenever the hero has a desktop still and no content-
- * configured `mobileImage`: a phone still set in the content is the owner's
- * explicit framing choice and keeps precedence over the shipped footage.
+ * The stored hero block's title, subtitle and description describe the GAME -
+ * they were written when this page was the game's - and they now open the
+ * game's own page (components/sections/GameIntro.tsx). What is said here is
+ * one sentence about what LAPFIRE Motorsport is, built only from things that
+ * exist: the real Civic build and the simulator in development. The store is
+ * named only when the store is on and has real products to show.
  */
-
 export function HeroSection({
   config,
-  settings,
-  links,
+  partsOpen,
 }: {
-  config: HeroConfig
-  settings: SiteSettings
-  links: LinkBlock[]
+  config: HeroConfig | undefined
+  /** True when the store is enabled AND holds at least one real product. */
+  partsOpen: boolean
 }) {
-  const background = config.background ?? {
-    kind: 'none' as const,
-    treatment: 'dim' as const,
-  }
+  const background = config?.background ?? { kind: 'none' as const, treatment: 'dim' as const }
 
-  const statusLabel = config.eyebrow === 'status' ? settings.status.label : config.eyebrow
-  const statusDetail = config.eyebrow === 'status' ? settings.status.detail : undefined
-  const status = isPlaceholder(statusLabel) ? undefined : statusLabel
-  const statusNote = isPlaceholder(statusDetail) ? undefined : statusDetail
-  const platformNote = isPlaceholder(config.platformNote) ? undefined : config.platformNote
-  const subtitle = isPlaceholder(config.subtitle) ? undefined : config.subtitle
-  const description = isPlaceholder(config.description) ? undefined : config.description
-
-  /**
-   * Live actions first.
-   *
-   * The first build used configured order, which led with a greyed "WISHLIST ON
-   * STEAM / NOT YET ANNOUNCED" — the most prominent action on the page was a
-   * dead one. Unavailable actions stay visible, because the canon keeps a locked
-   * row visible so a player learns what to aim for, but they no longer take the
-   * primary slot.
-   */
-  const actions = config.actionIds
-    .map((id) => links.find((link) => link.id === id))
-    .filter((link): link is LinkBlock => Boolean(link))
-    .sort((a, b) => Number(b.available) - Number(a.available))
-
-  /**
-   * Video sources in preference order, `videoSources` first and the `videoSrc`
-   * shorthand last, de-duplicated. A WebM listed before the MP4 wins on any
-   * browser that supports it; everything else falls through to the MP4.
-   */
   const videoSources = [...(background.videoSources ?? []), background.videoSrc]
     .filter((source): source is string => Boolean(source?.trim()))
     .filter((source, index, all) => all.indexOf(source) === index)
 
-  // 'video' with no source is a misconfiguration, not a state — treat it as no
-  // media so the hero renders its neutral field instead of an empty element.
+  // 'video' with no source is a misconfiguration, not a state.
   const hasMedia =
     (background.kind === 'image' && Boolean(background.image)) ||
     (background.kind === 'video' && videoSources.length > 0)
 
-  // The phone footage. See the header comment and lib/media/mobileHeroVideo.ts.
+  // The phone footage applies whenever there is a desktop still and the
+  // content has not configured a phone still of its own.
   const mobileVideo =
-    background.kind === 'image' && background.image && !background.mobileImage
-      ? MOBILE_HERO_VIDEO
-      : undefined
+    background.kind === 'image' && background.image && !background.mobileImage ? MOBILE_HERO_VIDEO : undefined
 
   return (
     <section
@@ -119,227 +68,84 @@ export function HeroSection({
       data-mobile-video={mobileVideo ? 'true' : undefined}
       aria-labelledby="hero-title"
     >
-      {/* ── Layer 0: world media ─────────────────────────────────────────── */}
       <div
         className="k-hero-media"
         aria-hidden="true"
-        // Framing, as two CSS variables the stylesheet applies at the right
-        // breakpoint. `object-position` is the whole of the crop control: the
-        // hero is the one surface that crops media to an arbitrary box, and a
-        // capture with the car framed low needs 'center 70%' rather than a
-        // centre crop that cuts it off. With the phone footage in place the
-        // phone value frames THAT, not the desktop still.
         style={
           {
             '--k-hero-object-position': background.objectPosition ?? 'center',
             '--k-hero-object-position-mobile':
-              mobileVideo?.objectPosition ??
-              background.mobileObjectPosition ??
-              background.objectPosition ??
-              'center',
+              mobileVideo?.objectPosition ?? background.mobileObjectPosition ?? background.objectPosition ?? 'center',
           } as CSSProperties
         }
       >
-        {background.kind === 'image' && background.image && (
-          // The parallax island wraps the media only. The image itself is a
-          // server-rendered, priority image, visible in the first paint — the
-          // island adds scroll motion around it and nothing to how it loads.
-          <HeroMotion>
-            {mobileVideo ? (
-              <>
-                {/* One <picture>: the desktop still, or the footage's own
-                    first frame below the breakpoint. Only the chosen one is
-                    requested — see HeroStill. */}
-                <HeroStill desktop={background.image} mobile={mobileVideo.poster} quality={82} />
-                {/* Progressive enhancement: requested only after `load`, only
-                    below the breakpoint, and shown only once a frame is on
-                    screen. The poster above is the hero until then. */}
-                <HeroVideo sources={mobileVideo.sources} media={MOBILE_HERO_MEDIA_QUERY} />
-              </>
-            ) : (
-              <>
-                <Image
-                  className={
-                    background.mobileImage ? 'k-hero-img k-hero-img--desktop' : 'k-hero-img'
-                  }
-                  src={background.image.src}
-                  alt=""
-                  fill
-                  priority
-                  sizes="100vw"
-                  // The source is 6336px wide. Asking the optimizer for a good
-                  // quality at the largest device width keeps the tail lights
-                  // clean; below that the default is fine.
-                  quality={82}
-                />
-                {background.mobileImage && (
-                  <Image
-                    className="k-hero-img k-hero-img--mobile"
-                    src={background.mobileImage.src}
-                    alt=""
-                    fill
-                    priority
-                    sizes="100vw"
-                  />
-                )}
-              </>
-            )}
-          </HeroMotion>
-        )}
-
-        {background.kind === 'video' && videoSources.length > 0 && (
-          <>
-            {/*
-             * THE POSTER IS ITS OWN LAYER, ALWAYS RENDERED.
-             *
-             * It is the first paint, the fallback when the loop cannot play, and
-             * — critically — what shows under prefers-reduced-motion, where the
-             * video element is never rendered. Relying on the `<video poster>`
-             * attribute alone would leave bare background in that case, and
-             * would also make the first paint wait for a client component.
-             *
-             * Both layers are absolutely positioned in the same box, so there is
-             * no layout shift when the video paints over the poster.
-             */}
-            {background.poster && (
+        {background.kind === 'image' &&
+          background.image &&
+          (mobileVideo ? (
+            <>
+              <HeroStill desktop={background.image} mobile={mobileVideo.poster} quality={82} />
+              <HeroVideo sources={mobileVideo.sources} media={MOBILE_HERO_MEDIA_QUERY} />
+            </>
+          ) : (
+            <>
               <Image
-                className="k-hero-img"
-                src={background.poster.src}
+                className={background.mobileImage ? 'k-hero-img k-hero-img--desktop' : 'k-hero-img'}
+                src={background.image.src}
                 alt=""
                 fill
                 priority
                 sizes="100vw"
+                quality={82}
               />
-            )}
+              {background.mobileImage && (
+                <Image
+                  className="k-hero-img k-hero-img--mobile"
+                  src={background.mobileImage.src}
+                  alt=""
+                  fill
+                  priority
+                  sizes="100vw"
+                />
+              )}
+            </>
+          ))}
 
-            {/*
-             * The loop mounts only when motion is welcome — see HeroVideo for
-             * why that needs a matchMedia gate rather than a CSS media query.
-             * Short version: hiding it with CSS stops the motion but the browser
-             * still downloads the file, measured at 1 request under reduced
-             * motion. The poster above is the server-rendered first paint, so a
-             * reduced-motion visitor gets a complete hero and no video request.
-             */}
+        {background.kind === 'video' && videoSources.length > 0 && (
+          <>
+            {background.poster && (
+              <Image className="k-hero-img" src={background.poster.src} alt="" fill priority sizes="100vw" />
+            )}
             <HeroVideo sources={videoSources} />
           </>
         )}
-
-        {/* No media yet. A neutral field at the hero's own footprint — nothing
-            is fabricated, and no registration brackets: on a full-bleed layer
-            they land at the viewport corners and read as a HUD overlay rather
-            than as a media slot. Brackets stay on bounded plates. */}
-        {!hasMedia && <span className="k-hero-plate" />}
       </div>
 
-      {/* ── Layer 1: background treatment ────────────────────────────────── */}
-      <div
-        className="k-hero-treatment"
-        data-mode={hasMedia ? background.treatment : 'transparent'}
-        aria-hidden="true"
-      />
+      <div className="k-hero-treatment" data-mode={hasMedia ? 'dim' : 'transparent'} aria-hidden="true" />
 
-      {/* ── Layer 2: the UI group ────────────────────────────────────────── */}
       <div className="k-hero-ui">
         <div className="k-shell">
-          <div style={{ maxWidth: 'var(--k-content)' }}>
-            {status && (
-              <p className="k-hero-status k-reveal">
-                <span className="k-small" style={{ color: 'var(--k-accent)' }}>
-                  {status}
-                </span>
-                {statusNote && (
-                  <span className="k-small" style={{ color: 'var(--k-text-tertiary)' }}>
-                    {statusNote}
-                  </span>
-                )}
-              </p>
-            )}
-
-            {/* THE IDENTITY MOMENT, and always an H1 that reads "THE KANJO".
-                With the supplied logo the H1 wraps the image and the name is
-                its alt text; with set type it is the title in the display
-                face. Both are in the first paint: no entrance hides them. */}
-            {config.identity === 'logo' && config.logo ? (
-              <h1 id="hero-title" className="k-hero-identity">
-                <Image
-                  className="k-hero-logo"
-                  src={config.logo.src}
-                  alt={config.title}
-                  width={config.logo.width}
-                  height={config.logo.height}
-                  // Above the fold on desktop and the LCP candidate there.
-                  priority
-                  sizes="(max-width: 767px) 29vw, (max-width: 1024px) 24vw, 205px"
-                />
-              </h1>
-            ) : (
-              <h1 id="hero-title" className="k-hero-title">
-                {config.title}
-              </h1>
-            )}
-
-            {subtitle && (
-              <p
-                // `k-hero-subtitle` carries no desktop styling. It is the hook
-                // the phone layout uses to set this line as the headline of
-                // the introduction below the footage.
-                className="k-nav-title k-hero-subtitle k-reveal"
-                style={{
-                  marginTop: 'var(--k-space-md)',
-                  color: 'var(--k-text-secondary)',
-                  ['--k-reveal-delay' as string]: '80ms',
-                }}
-              >
-                {subtitle}
-              </p>
-            )}
-
-            {description && (
-              <p
-                className="k-body k-hero-description k-reveal"
-                style={{
-                  marginTop: 'var(--k-space-lg)',
-                  marginBottom: 0,
-                  maxWidth: '52ch',
-                  ['--k-reveal-delay' as string]: '120ms',
-                }}
-              >
-                <LocalizedInlineCopy copyKey="hero-description" english={description} />
-              </p>
-            )}
-
-            {actions.length > 0 && (
-              <ul
-                className="k-hero-actions k-reveal"
-                style={{ ['--k-reveal-delay' as string]: '160ms' }}
-              >
-                {actions.map((action) => (
-                  <li key={action.id}>
-                    <WedgeCard
-                      variant="card"
-                      title={action.label}
-                      subtitle={
-                        isPlaceholder(action.description) ? undefined : action.description
-                      }
-                      href={action.href || undefined}
-                      external={action.external}
-                      selected={action.available && action.intent === 'primary'}
-                      disabled={!action.available}
-                      disabledReason={action.unavailableReason}
-                    />
-                  </li>
-                ))}
-              </ul>
-            )}
-
-            {platformNote && (
-              <p
-                className="k-small"
-                style={{ marginTop: 'var(--k-space-lg)', color: 'var(--k-text-tertiary)' }}
-              >
-                {platformNote}
-              </p>
-            )}
+          <div className="k-hero-copy">
+            <h1 id="hero-title" className="k-hero-title">
+              {SITE_NAME}
+            </h1>
+            <p className="k-hero-intro">
+              Japanese car culture, built for real: a Honda Civic build
+              {partsOpen ? `, parts through ${STORE_TITLE}` : ''} and {GAME_NAME}, a driving simulator in development.
+            </p>
+            <ul className="k-hero-cta">
+              {partsOpen && (
+                <li>
+                  <Link href="/parts" prefetch={false} className="k-button">
+                    Shop parts
+                  </Link>
+                </li>
+              )}
+              <li>
+                <Link href={GAME_PATH} prefetch={false} className={partsOpen ? 'k-button k-button--ghost' : 'k-button'}>
+                  {GAME_NAME}
+                </Link>
+              </li>
+            </ul>
           </div>
         </div>
       </div>

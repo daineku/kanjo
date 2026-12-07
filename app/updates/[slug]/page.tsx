@@ -67,47 +67,26 @@ export default async function ArticlePage({ params }: Props) {
                   cmap, and the canon's idiom for an action is bracketed ASCII
                   ("WRITE TO DISK [ENTER]"), not arrow glyphs. */}
               <Link className="k-small k-back-link" href="/updates" prefetch={false}>
-                &laquo; UPDATES
+                &laquo; Updates
               </Link>
             </p>
 
-            <header
-              style={{
-                marginTop: 'var(--k-space-lg)',
-                borderLeft: 'var(--k-divider-width) solid var(--k-accent)',
-                paddingLeft: 'clamp(16px, 2vw, 24px)',
-              }}
-            >
+            <header className="k-article-head">
               <h1 className="k-section-title">{article.title}</h1>
-
-              <p className="k-small" style={{ marginTop: 'var(--k-space-md)' }}>
+              <p className="k-small k-article-meta">
                 <time dateTime={article.publishedAt}>{formatDate(article.publishedAt)}</time>
-                {article.author && (
-                  <span style={{ color: 'var(--k-text-tertiary)' }}> — {article.author}</span>
-                )}
+                {article.author && <span> / {article.author}</span>}
                 {article.updatedAt && article.updatedAt !== article.publishedAt && (
-                  <span style={{ color: 'var(--k-text-tertiary)' }}>
+                  <span>
                     {' '}
-                    — updated{' '}
-                    <time dateTime={article.updatedAt}>{formatDate(article.updatedAt)}</time>
+                    / updated <time dateTime={article.updatedAt}>{formatDate(article.updatedAt)}</time>
                   </span>
                 )}
               </p>
-
               {article.tags.length > 0 && (
-                <ul
-                  style={{
-                    listStyle: 'none',
-                    margin: 0,
-                    marginTop: 'var(--k-space-md)',
-                    padding: 0,
-                    display: 'flex',
-                    flexWrap: 'wrap',
-                    gap: 'var(--k-space-md)',
-                  }}
-                >
+                <ul className="k-article-tags">
                   {article.tags.map((tag) => (
-                    <li key={tag} className="k-small" style={{ color: 'var(--k-text-tertiary)' }}>
+                    <li key={tag} className="k-small">
                       {tag}
                     </li>
                   ))}
@@ -151,12 +130,12 @@ export default async function ArticlePage({ params }: Props) {
                   color: 'var(--k-text-secondary)',
                 }}
               >
-                ALSO POSTED ON{' '}
+                Also posted on{' '}
                 <a
                   href={article.externalSource.url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  style={{ color: 'var(--k-accent-bright)' }}
+                  className="k-publisher-link"
                 >
                   {article.externalSource.label}
                 </a>

@@ -1,5 +1,7 @@
 import type { Article, SiteSettings } from '@/lib/content/types'
 
+import { GAME_NAME, GAME_PATH, SITE_DESCRIPTION, SITE_NAME, SITE_SHORT_NAME, WORDMARK } from '@/lib/brand'
+
 import { absoluteUrl, siteOrigin } from './metadata'
 
 /**
@@ -19,7 +21,7 @@ import { absoluteUrl, siteOrigin } from './metadata'
  * "</script>" cannot close the element.
  */
 
-function JsonLd({ data }: { data: Record<string, unknown> }) {
+export function JsonLd({ data }: { data: Record<string, unknown> }) {
   return (
     <script
       type="application/ld+json"
@@ -32,79 +34,117 @@ function JsonLd({ data }: { data: Record<string, unknown> }) {
   )
 }
 
-/** WebSite + Organization for the landing page. */
+/**
+ * Organization + WebSite, on the homepage.
+ *
+ * The Organization is LAPFIRE Motorsport and says three things: its name, its
+ * URL (this site) and its logo (the approved wordmark). No address, founding
+ * date, legal name or social profile is stated, because none has been
+ * supplied for LAPFIRE - the channels in the settings document belong to the
+ * game and are attached to the game's node on its own page.
+ */
 export function SiteStructuredData({ settings }: { settings: SiteSettings }) {
   const origin = siteOrigin(settings)
+  return (
+    <JsonLd
+      data={{
+        '@context': 'https://schema.org',
+        '@graph': [
+          {
+            '@type': 'Organization',
+            '@id': `${origin}/#organization`,
+            name: SITE_NAME,
+            url: origin,
+            logo: {
+              '@type': 'ImageObject',
+              url: absoluteUrl(settings, WORDMARK.src),
+              width: WORDMARK.width,
+              height: WORDMARK.height,
+            },
+          },
+          {
+            '@type': 'WebSite',
+            '@id': `${origin}/#website`,
+            name: SITE_NAME,
+            alternateName: SITE_SHORT_NAME,
+            url: origin,
+            description: SITE_DESCRIPTION,
+            publisher: { '@id': `${origin}/#organization` },
+          },
+        ],
+      }}
+    />
+  )
+}
 
-  /**
-   * THE PUBLISHER'S `url` IS THE PUBLISHER'S OWN SITE, NOT THIS ONE.
-   *
-   * The first version emitted `url: origin` on the Organization node, which
-   * asserted that the publisher's website IS thekanjo.com. It is not: The
-   * Kanjo is the game's site and daineku.com is the studio's. Getting this
-   * wrong in JSON-LD is not cosmetic — `url` on an Organization is how a
-   * crawler resolves the entity, so it would merge two identities into one.
-   *
-   * The canonical URL for this site stays `origin` (see buildRootMetadata);
-   * daineku.com never becomes canonical for The Kanjo.
-   *
-   * Only the name and the URL are stated. Nothing about legal identity,
-   * address or registration was supplied, so nothing is emitted — a false
-   * claim in a format built to be trusted is worse than a missing one.
-   */
+/**
+ * VideoGame, on the game's own page - and only when the content configures
+ * `seo.game`.
+ *
+ * THE PUBLISHER'S `url` IS THE PUBLISHER'S OWN SITE, NOT THIS ONE. The stored
+ * publisher is the studio; emitting this site's origin as its URL would merge
+ * two identities into one. Only its name and URL are stated.
+ *
+ * `gamePlatform` and `datePublished` are emitted ONLY when configured. Neither
+ * has been announced, so neither appears, and no Offer is published: the game
+ * cannot be bought or downloaded.
+ */
+export function GameStructuredData({ settings }: { settings: SiteSettings }) {
+  const game = settings.seo.game
+  if (!game) return null
+  const origin = siteOrigin(settings)
+  const url = absoluteUrl(settings, GAME_PATH)
   const publisherName = settings.publisher?.name?.trim()
   const publisherUrl = settings.publisher?.url?.trim()
-  const hasPublisher = Boolean(publisherName && publisherUrl)
-  const publisherRef = hasPublisher ? { '@id': `${origin}/#publisher` } : undefined
+  const description = settings.seo.description?.trim()
+  // The game's own channels. Only URLs that actually exist.
+  const sameAs = settings.social.map((link) => link.url.trim()).filter((value) => value !== '')
 
-  const graph: Record<string, unknown>[] = [
-    {
-      '@type': 'WebSite',
-      '@id': `${origin}/#website`,
-      name: settings.title,
-      url: origin,
-      description: settings.seo.description,
-      ...(publisherRef ? { publisher: publisherRef } : {}),
-    },
-  ]
+  return (
+    <JsonLd
+      data={{
+        '@context': 'https://schema.org',
+        '@type': 'VideoGame',
+        '@id': `${url}#game`,
+        name: game.name ?? GAME_NAME,
+        url,
+        ...(description ? { description } : {}),
+        ...(publisherName && publisherUrl
+          ? { publisher: { '@type': 'Organization', name: publisherName, url: publisherUrl } }
+          : {}),
+        ...(sameAs.length > 0 ? { sameAs } : {}),
+        ...(game.genre && game.genre.length > 0 ? { genre: game.genre } : {}),
+        ...(game.platforms && game.platforms.length > 0 ? { gamePlatform: game.platforms } : {}),
+        ...(game.releaseDate ? { datePublished: game.releaseDate } : {}),
+        isPartOf: { '@id': `${origin}/#website` },
+      }}
+    />
+  )
+}
 
-  if (hasPublisher) {
-    graph.push({
-      '@type': 'Organization',
-      '@id': `${origin}/#publisher`,
-      name: publisherName,
-      url: publisherUrl,
-    })
-  }
-
-  // The Kanjo's own channels belong to the GAME, not to the studio — putting
-  // them in `sameAs` on the publisher would claim that @the_kanjo is Daineku's
-  // TikTok account. They hang off the VideoGame node below instead.
-  const sameAs = settings.social.map((link) => link.url.trim()).filter((url) => url !== '')
-
-  const game = settings.seo.game
-  if (game) {
-    graph.push({
-      '@type': 'VideoGame',
-      '@id': `${origin}/#game`,
-      name: game.name ?? settings.title,
-      url: origin,
-      description: settings.seo.description,
-      ...(publisherRef ? { publisher: publisherRef } : {}),
-      // The game's own channels. Only URLs that actually exist — an unannounced
-      // Steam page contributes nothing rather than an empty string.
-      ...(sameAs.length > 0 ? { sameAs } : {}),
-      ...(game.genre && game.genre.length > 0 ? { genre: game.genre } : {}),
-      // `platforms` and `releaseDate` are emitted ONLY when configured. Neither
-      // has been announced for The Kanjo, so neither appears.
-      ...(game.platforms && game.platforms.length > 0
-        ? { gamePlatform: game.platforms }
-        : {}),
-      ...(game.releaseDate ? { datePublished: game.releaseDate } : {}),
-    })
-  }
-
-  return <JsonLd data={{ '@context': 'https://schema.org', '@graph': graph }} />
+/** BreadcrumbList for a page one level under the homepage. */
+export function PageBreadcrumbs({
+  settings,
+  crumbs,
+}: {
+  settings: SiteSettings
+  crumbs: { name: string; path: string }[]
+}) {
+  if (crumbs.length < 2) return null
+  return (
+    <JsonLd
+      data={{
+        '@context': 'https://schema.org',
+        '@type': 'BreadcrumbList',
+        itemListElement: crumbs.map((crumb, index) => ({
+          '@type': 'ListItem',
+          position: index + 1,
+          name: crumb.name,
+          item: absoluteUrl(settings, crumb.path),
+        })),
+      }}
+    />
+  )
 }
 
 /** BlogPosting for one article. */

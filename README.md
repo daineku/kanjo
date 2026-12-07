@@ -1,18 +1,23 @@
-# thekanjo.com
+# LAPFIRE Motorsport
 
-The official website for **The Kanjo** — a night highway racing game by Daineku.
+The website of **LAPFIRE Motorsport**: the umbrella for a real Honda Civic
+build, the **LAPFIRE Parts** store and **The Kanjo**, a driving simulator in
+development. It is currently served at thekanjo.com; the domain it moves to is
+configuration (see the migration runbook, section D).
 
-The site is a web extension of the game's own menu. Its design is not an
-interpretation: every colour, type size, spacing value and transition duration
-is transcribed from the game's UI canon and cited to its source file. See
-[docs/DESIGN.md](docs/DESIGN.md).
+| Name | What it is | Where it is set |
+|---|---|---|
+| LAPFIRE Motorsport | the site and primary brand | `lib/brand.ts` |
+| LAPFIRE Parts | the store, at `/parts` | `lib/store/brand.ts` |
+| The Kanjo | the racing game, at `/the-kanjo` | the content document |
 
-**The homepage is a title screen, not a landing page.** No loader: the
-supplied logo over the approved hero frame (on a phone, the real Civic on the
-night highway), one paragraph about the project, recent TikTok
-clips, the Patreon development log, and a persistent channel rail at the
-upper-left edge. The theme is near-black, graphite, white and **red**. That is the whole of it, deliberately — see [docs/MOTION.md](docs/MOTION.md)
-for the motion architecture and `content/sections.json` for the composition.
+The interface is monochrome - black, white and neutral grey - and the colour
+on the page belongs to the photographs. One system: tokens and type roles in
+`app/globals.css`, layout and components in `app/production-tuning.css`, store
+surfaces in `app/store.css`. See [docs/DESIGN.md](docs/DESIGN.md).
+
+No loader, no intro and no animation library: every page is server-rendered
+and complete in its first response. The hero video is requested after `load`.
 
 ## Run it
 
@@ -49,7 +54,6 @@ Three browser scripts are deliberately **not** in `npm run check`, because
 Playwright is not a dependency of this project — see the header of each for how
 to run them:
 
-- `scripts/check-motion.mjs` — no loader, the reveals, reduced motion, a hung `load`
 - `scripts/check-integrations.mjs` — YouTube, TikTok and Patreon states, including every TikTok failure (blocked, 403, 429, 503 `overload-protect`, timeout, error body) and a simulated success
 - `scripts/check-rendering.mjs` — overflow, keyboard, console errors
 
@@ -117,10 +121,10 @@ treatment. Please keep it that way.
 | [docs/MEDIA_WORKFLOW.md](docs/MEDIA_WORKFLOW.md) | How to prepare media — resolutions, formats, and the night-image pitfalls |
 | [docs/PRODUCTION_SETUP.md](docs/PRODUCTION_SETUP.md) | **The deployment runbook** — Supabase, Cloudflare R2, YouTube, Patreon, Vercel, the domain |
 | [docs/TIKTOK.md](docs/TIKTOK.md) | The official creator embed, why not the Display API, and the upgrade path |
-| [docs/MOTION.md](docs/MOTION.md) | The GSAP architecture, the responsive motion policy, and which reference effects were adopted or rejected |
 | [docs/ADMIN.md](docs/ADMIN.md) | The content admin at `/admin` — the local one, the authenticated one, and why a preview cannot write |
 | [docs/PATREON.md](docs/PATREON.md) | The Patreon API v2 integration and its security model |
 | [docs/CONTENT_REQUIRED.md](docs/CONTENT_REQUIRED.md) | What real content the site still needs |
+| [docs/store/README.md](docs/store/README.md) | **LAPFIRE Parts** — the store: Next.js storefront + Strapi commerce backend in `cms/`. Off until `STORE_CMS_URL` and `STORE_CMS_TOKEN` are set |
 
 ## Adding real media
 

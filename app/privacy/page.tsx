@@ -1,8 +1,8 @@
 import type { Metadata } from 'next'
 
 import { LegalPage } from '@/components/kanjo/LegalPage'
-import { SiteHeader } from '@/components/layout/SiteHeader'
 import { resolveContentSource } from '@/lib/content/source'
+import { SITE_NAME } from '@/lib/brand'
 import { buildPageMetadata } from '@/lib/seo/metadata'
 
 /**
@@ -17,7 +17,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const settings = await source.getSiteSettings()
   return buildPageMetadata(settings, {
     title: settings.legal.privacy.title,
-    description: `${settings.legal.privacy.title} for ${settings.title}, published by ${settings.publisher.name}.`,
+    description: `${settings.legal.privacy.title} for ${SITE_NAME}: what information this website processes when you visit it.`,
     path: '/privacy',
   })
 }
@@ -26,9 +26,6 @@ export default async function PrivacyPage() {
   const source = await resolveContentSource()
   const settings = await source.getSiteSettings()
   return (
-    <>
-      {settings.chrome.headerOnReadingPages && <SiteHeader settings={settings} />}
-      <LegalPage id="privacy" document={settings.legal.privacy} />
-    </>
+    <LegalPage id="privacy" document={settings.legal.privacy} />
   )
 }

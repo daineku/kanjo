@@ -1,6 +1,8 @@
 import type { NextConfig } from 'next'
 
 import { mediaRemotePattern } from './lib/media/remotePattern.ts'
+import { legacyRedirects } from './lib/seo/domain.ts'
+import { storeMediaPatternFromEnv } from './lib/store/config.ts'
 
 /**
  * Deliberately does NOT set `eslint.ignoreDuringBuilds` or `typescript.ignoreBuildErrors`.
@@ -23,6 +25,17 @@ import { mediaRemotePattern } from './lib/media/remotePattern.ts'
  * lib/media/remotePattern.ts.
  */
 const mediaPattern = mediaRemotePattern(process.env.R2_PUBLIC_BASE_URL)
+
+/**
+ * THE KANJO PARTS product media: the CMS's /uploads/ directory, or the CDN in
+ * STORE_MEDIA_URL. One host and one path prefix, or nothing — and a malformed
+ * value yields nothing rather than failing the build, because the store is the
+ * optional half of this site. See lib/store/config.ts.
+ */
+const storeMediaPattern = storeMediaPatternFromEnv({
+  STORE_CMS_URL: process.env.STORE_CMS_URL,
+  STORE_MEDIA_URL: process.env.STORE_MEDIA_URL,
+})
 
 const nextConfig: NextConfig = {
   // There is a stray package-lock.json in the user's home directory, which Next
@@ -54,6 +67,7 @@ const nextConfig: NextConfig = {
       // lands here; an r2.dev one is already covered above and duplicating it
       // is harmless.
       ...(mediaPattern ? [mediaPattern] : []),
+      ...(storeMediaPattern ? [storeMediaPattern] : []),
     ],
     dangerouslyAllowSVG: false,
 
@@ -71,6 +85,20 @@ const nextConfig: NextConfig = {
     formats: ['image/avif', 'image/webp'],
   },
   poweredByHeader: false,
+
+  /**
+   * The domain cutover, when one has been authorised. Returns NO rules unless
+   * NEXT_PUBLIC_SITE_URL, LEGACY_HOSTS and LEGACY_REDIRECT_ENABLED=true are all
+   * set, so every deployment today is unaffected. See lib/seo/domain.ts.
+   */
+  async redirects() {
+    return legacyRedirects({
+      NEXT_PUBLIC_SITE_URL: process.env.NEXT_PUBLIC_SITE_URL,
+      LEGACY_HOSTS: process.env.LEGACY_HOSTS,
+      LEGACY_REDIRECT_ENABLED: process.env.LEGACY_REDIRECT_ENABLED,
+      LEGACY_ROOT_TARGET: process.env.LEGACY_ROOT_TARGET,
+    })
+  },
 }
 
 export default nextConfig

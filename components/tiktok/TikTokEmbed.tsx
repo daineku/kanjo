@@ -268,6 +268,8 @@ export function TikTokEmbed({
       if (!(found instanceof HTMLIFrameElement) || found === iframe) return
       iframe?.removeEventListener('load', onIframeLoad)
       iframe = found
+      // The provider's frame arrives without a title; a screen reader needs one.
+      if (!iframe.title) iframe.title = `TikTok videos from @${handle}`
       iframe.addEventListener('load', onIframeLoad)
       fit()
     })
@@ -310,7 +312,7 @@ export function TikTokEmbed({
       settled = true
       teardown()
     }
-  }, [asked])
+  }, [asked, handle])
 
   const live = phase === 'live'
 

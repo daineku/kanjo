@@ -1,0 +1,76 @@
+{
+  "kind": "collectionType",
+  "collectionName": "email_logs",
+  "info": {
+    "singularName": "email-log",
+    "pluralName": "email-logs",
+    "displayName": "Email log",
+    "description": "One row per transactional email. Written by the system only."
+  },
+  "options": {
+    "draftAndPublish": false
+  },
+  "pluginOptions": {},
+  "attributes": {
+    "dedupeKey": {
+      "type": "string",
+      "unique": true,
+      "required": true
+    },
+    "kind": {
+      "type": "enumeration",
+      "enum": [
+        "order_confirmation",
+        "payment_confirmation",
+        "shipping_notification",
+        "refund_confirmation",
+        "admin_alert"
+      ],
+      "required": true
+    },
+    "audience": {
+      "type": "enumeration",
+      "enum": [
+        "customer",
+        "admin"
+      ],
+      "required": true
+    },
+    "orderReference": {
+      "type": "string"
+    },
+    "subject": {
+      "type": "string"
+    },
+    "status": {
+      "type": "enumeration",
+      "enum": [
+        "sending",
+        "sent",
+        "failed",
+        "abandoned"
+      ],
+      "default": "sending"
+    },
+    "provider": {
+      "type": "string"
+    },
+    "providerMessageId": {
+      "type": "string"
+    },
+    "attempts": {
+      "type": "integer",
+      "default": 0
+    },
+    "error": {
+      "type": "text"
+    },
+    "payload": {
+      "type": "json",
+      "private": true
+    },
+    "sentAt": {
+      "type": "datetime"
+    }
+  }
+}
