@@ -3,6 +3,7 @@ import type { Metadata } from 'next'
 import { ArticleRow } from '@/components/sections/ContentSections'
 import { EmptyNotice, Section } from '@/components/kanjo/Section'
 import { resolveContentSource } from '@/lib/content/source'
+import { GAME_NAME, SITE_NAME } from '@/lib/brand'
 import { buildPageMetadata } from '@/lib/seo/metadata'
 
 /**
@@ -18,7 +19,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
   return buildPageMetadata(settings, {
     title: 'Updates',
-    description: `Development updates and technical write-ups from ${settings.title}.`,
+    description: `Development updates and technical write-ups on ${GAME_NAME}, the driving simulator from ${SITE_NAME}.`,
     path: '/updates',
   })
 }
@@ -32,12 +33,12 @@ export default async function UpdatesIndexPage() {
       id="updates"
       headingLevel={1}
       header={{
-        eyebrow: 'DEVLOG',
-        heading: 'DEVELOPMENT UPDATES',
+        eyebrow: 'Development log',
+        heading: 'Updates',
       }}
     >
       {articles.length === 0 ? (
-        <EmptyNotice>NO UPDATES PUBLISHED YET</EmptyNotice>
+        <EmptyNotice>No updates have been published yet.</EmptyNotice>
       ) : (
         <ul className="k-grid k-grid--rows">
           {articles.map((article) => (

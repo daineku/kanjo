@@ -1,4 +1,56 @@
-# Design: where every value comes from
+# Design
+
+## The current system: LAPFIRE Motorsport, monochrome
+
+This section describes the site as it is. Everything below the next rule is
+the record of the previous, game-derived design and is kept for history only.
+
+**Palette.** One neutral scale, defined once in `app/globals.css`:
+
+| Token | Value | Use |
+|---|---|---|
+| `--k-background` | `#090909` | page ground |
+| `--k-surface` | `#111111` | footer, notices, inputs |
+| `--k-elevated` | `#171717` | image wells, hover |
+| `--k-text-primary` | `#f5f5f5` | text (18.3:1 on the ground) |
+| `--k-text-secondary` | `#a8a8a8` | supporting text (8.4:1) |
+| `--k-text-tertiary` | `#8c8c8c` | labels and notes (5.9:1) |
+| `--k-divider`, `--k-divider-strong` | `#2a2a2a`, `#3d3d3d` | hairlines, control borders |
+| `--k-accent` / `--k-on-accent` | `#f5f5f5` / `#090909` | the primary action: white with black text |
+| `--k-danger` | `#ff7b72` | errors and warnings only (7.9:1) |
+
+The interface carries no other hue. Photographs, liveries, product pictures
+and video are never filtered or tinted.
+
+**Type.** Headings: Big Shoulders Display 800, the one webfont. Everything
+else: the platform sans-serif (`system-ui` stack), which costs no request.
+Uppercase is for short labels and headings; running text is sentence case.
+
+**Shape.** Square corners, 1px borders, no shadows. One gradient exists: the
+scrim under the homepage copy, so text holds contrast over the photograph.
+
+**Buttons.** Primary: white fill, black text (`.k-button`, `.k-store-button`).
+Secondary: transparent with a neutral border (`.k-button--ghost`,
+`.k-store-button--quiet`, `.k-link-action`).
+
+**The wordmark.** `public/media/brand/lapfire-wordmark.png`, derived from
+`IMAGES/LAPFIRE Motorsport Wordmark.png` by `npm run assets:lapfire` - cropped
+and resized only. It is drawn by height with `width: auto`, never recoloured,
+outlined or shadowed. There is no LAPFIRE favicon: the mark has no standalone
+symbol, so `app/icon.png` is unchanged until a dedicated icon is supplied.
+
+**Motion.** None of its own. No loader, no entrance animation, no animation
+library. Hover and focus transitions are 90ms colour changes.
+
+**Files.** `app/globals.css` (tokens, type roles, primitives),
+`app/production-tuning.css` (header, footer, homepage, game page, buttons),
+`app/store.css` (store routes only), `components/store/entry.css` (the cart
+count in the header).
+
+---
+
+# Previous design (history): where every value came from
+
 
 > ## Colour — a deliberate departure, recorded
 >

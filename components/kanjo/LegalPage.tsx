@@ -21,7 +21,7 @@ export function LegalPage({ id, document }: { id: string; document: LegalDocumen
       id={id}
       headingLevel={1}
       header={{
-        eyebrow: document.updatedAt ? `LAST UPDATED ${formatDate(document.updatedAt).toUpperCase()}` : undefined,
+        eyebrow: document.updatedAt ? `Last updated ${formatDate(document.updatedAt)}` : undefined,
         heading: document.title,
       }}
     >

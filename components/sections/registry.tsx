@@ -1,6 +1,5 @@
 import type { LandingContent, Section } from '@/lib/content/types'
 
-import { HeroSection } from './HeroSection'
 import { PatreonSection } from './PatreonSection'
 import { TikTokSection } from './TikTokSection'
 import { YouTubeSection } from './YouTubeSection'
@@ -35,15 +34,9 @@ import {
 export function renderSection(section: Section, content: LandingContent) {
   switch (section.type) {
     case 'hero':
-      return (
-        <HeroSection
-          key={section.id}
-          config={section.config}
-          settings={content.settings}
-          links={content.links}
-        />
-      )
-
+      // The hero block is not a list item: the homepage draws its media and
+      // the game page draws its copy. See app/page.tsx and app/the-kanjo.
+      return null
     case 'intro':
       return <IntroSection key={section.id} id={section.id} config={section.config} />
 

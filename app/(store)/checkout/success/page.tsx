@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 
 import { CheckoutReturn } from '@/components/store/CheckoutReturn'
 import { StoreSection } from '@/components/store/StoreChrome'
-import { PRIVATE_ROBOTS, STORE_NAME } from '@/lib/seo/store'
+import { PRIVATE_ROBOTS } from '@/lib/seo/store'
 import { loadStorePage } from '@/lib/store/page'
 import { STORE_TITLE } from '@/lib/store/brand'
 
@@ -11,7 +11,7 @@ export const metadata: Metadata = { title: { absolute: `Order received | ${STORE
 export default async function CheckoutSuccessPage() {
   await loadStorePage()
   return (
-    <StoreSection id="checkout-success" level={1} eyebrow={STORE_NAME} heading="ORDER RECEIVED">
+    <StoreSection id="checkout-success" level={1} eyebrow={STORE_TITLE} heading="Order received">
       <CheckoutReturn outcome="success" />
     </StoreSection>
   )

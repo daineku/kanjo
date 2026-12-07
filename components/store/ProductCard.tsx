@@ -37,7 +37,7 @@ export function ProductCard({
             loading={priority ? undefined : 'lazy'}
           />
         ) : (
-          <span className="k-small k-store-card-noimage">NO PHOTO YET</span>
+          <span className="k-small k-store-card-noimage">No photo</span>
         )}
         {product.isSample && (
           <span className="k-store-card-flag">
@@ -50,9 +50,9 @@ export function ProductCard({
         <span className="k-item-title k-store-card-title">{product.name}</span>
         <Price price={product.price} compareAt={product.compareAtPrice} from={product.priceVaries} />
         <span className="k-store-chips">
-          <AuthenticityBadge value={product.authenticity} />
-          <ConditionBadge value={product.condition} />
           <AvailabilityBadge value={product.availability} />
+          <ConditionBadge value={product.condition} />
+          <AuthenticityBadge value={product.authenticity} />
           {fitment && <FitmentBadge value={fitment} />}
         </span>
       </span>

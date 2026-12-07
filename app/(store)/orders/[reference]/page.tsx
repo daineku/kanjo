@@ -33,7 +33,7 @@ export default async function OrderPage({
   const token = t && /^[A-Za-z0-9_-]{16,200}$/.test(t) ? t : undefined
 
   return (
-    <StoreSection id="order" level={1} eyebrow="ORDER" heading={reference.toUpperCase()}>
+    <StoreSection id="order" level={1} eyebrow="Order" heading={reference.toUpperCase()}>
       <OrderView reference={reference.toUpperCase()} linkToken={token} />
     </StoreSection>
   )

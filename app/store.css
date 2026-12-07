@@ -4,8 +4,8 @@
    Loaded only by the store's route group (app/(store)/layout.tsx). The two
    store surfaces that appear on OTHER pages — the header cart link and the
    homepage promo — carry their own small sheet (components/store/entry.css),
-   so the rest of the site never downloads this one. Every value is a canon token from globals.css: radius 0, the red
-   accent family, the technical face for labels and the display face for
+   so the rest of the site never downloads this one. Every value is a token from globals.css: square corners,
+   the monochrome scale, the system face for text and the display face for
    titles. No shadows, no gradients on product surfaces, no hover-loaded media.
 
    Touch targets: every control is at least --k-touch-target-min (44px) tall.
@@ -16,21 +16,9 @@
 .k-store {
   padding-bottom: clamp(32px, 5vw, 80px);
 
-  /* ── Contrast (WCAG 2.1 AA, 4.5:1 for text under 24px / 19px bold) ────────
-     Two of the site's tokens were tuned for large display type and fall short
-     on the store's small text. Both are corrected HERE, for the store only, by
-     the smallest step that passes, so nothing else on the site moves:
-
-       white on the accent red   3.81:1  ->  4.64:1   (buttons, flags)
-         --k-accent #e84a4a is kept for lines, borders and red text on black,
-         where it measures 5.5:1. Only FILLS that carry white text use the
-         slightly deeper step below - the same hue, one notch down.
-
-       tertiary text on black    2.99:1  ->  5.38:1   (placeholders, notes,
-         struck-through prices). 34% white reads as decoration; these are
-         words people need. */
-  --k-accent-fill: #d63a3a;
-  --k-text-tertiary: rgb(255 255 255 / 0.5);
+  /* Fills that carry text. On the monochrome scale this is the interactive
+     white, with --k-on-accent (near-black) on it: 18:1. */
+  --k-accent-fill: var(--k-accent);
 }
 
 .k-store a {
@@ -84,15 +72,13 @@
 /* ── Hero (store landing, builds) ────────────────────────────────────────── */
 
 .k-store-hero {
-  padding-block: clamp(36px, 6vw, 96px) clamp(24px, 3vw, 48px);
+  padding-block: clamp(24px, 3vw, 44px) clamp(20px, 2.4vw, 32px);
   border-bottom: var(--k-thin-width) solid var(--k-divider);
-  background:
-    linear-gradient(90deg, var(--k-accent-tint), transparent 55%),
-    var(--k-background);
 }
 
 .k-store-hero-title {
-  margin: var(--k-space-md) 0 0;
+  margin: 10px 0 0;
+  font-size: clamp(34px, 2.6vw + 22px, 60px);
   overflow-wrap: anywhere;
 }
 
@@ -148,14 +134,13 @@
   min-height: var(--k-touch-target-min);
   padding: 0 var(--k-space-lg);
   border: var(--k-thin-width) solid var(--k-accent-fill, var(--k-accent));
-  border-left-width: var(--k-divider-width);
   border-radius: 0;
   background: var(--k-accent-fill, var(--k-accent));
-  color: var(--k-text-primary);
+  color: var(--k-on-accent);
   font-family: var(--k-font-display);
   font-weight: 800;
-  font-size: var(--k-action-size);
-  letter-spacing: 1px;
+  font-size: 16px;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   text-decoration: none;
   cursor: pointer;
@@ -180,12 +165,13 @@
 
 .k-store-button--quiet {
   background: transparent;
-  border-color: var(--k-divider);
-  border-left-color: var(--k-accent);
+  border-color: var(--k-divider-strong);
+  color: var(--k-text-primary);
 }
 
 .k-store-button--quiet:hover {
-  background: var(--k-accent-tint);
+  background: var(--k-elevated);
+  border-color: var(--k-text-secondary);
 }
 
 .k-store-button--block {
@@ -220,17 +206,17 @@
   width: 100%;
   min-height: var(--k-touch-target-min);
   padding: 10px var(--k-space-md);
-  background: rgb(255 255 255 / 0.04);
+  background: var(--k-surface);
   border: var(--k-thin-width) solid var(--k-divider);
   border-radius: 0;
   color: var(--k-text-primary);
   font-family: var(--k-font-technical);
-  font-size: 17px;
+  font-size: 16px;
 }
 
 .k-store-field select option,
 .k-store-field select optgroup {
-  background: #111113;
+  background: var(--k-elevated);
   color: var(--k-text-primary);
 }
 
@@ -257,7 +243,7 @@
 }
 
 .k-store-field-error {
-  color: var(--k-accent-bright);
+  color: var(--k-danger);
 }
 
 .k-store-hint {
@@ -269,7 +255,7 @@
   display: inline-flex;
   align-items: center;
   min-height: var(--k-touch-target-min);
-  color: var(--k-accent-bright) !important;
+  color: var(--k-text-primary) !important;
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -343,8 +329,8 @@
 }
 
 .k-store-error {
-  color: var(--k-accent-bright);
-  border-left: var(--k-divider-width) solid var(--k-accent);
+  color: var(--k-danger);
+  border-left: var(--k-divider-width) solid var(--k-danger);
   padding: var(--k-space-sm) var(--k-space-md);
   margin: 0;
 }
@@ -375,12 +361,12 @@
   border-left: var(--k-divider-width) solid var(--k-text-tertiary);
   padding: var(--k-space-md) var(--k-space-lg);
   margin-block: var(--k-space-md);
-  background: rgb(255 255 255 / 0.02);
+  background: var(--k-surface);
 }
 
 .k-store-notice[data-tone='warning'] {
-  border-left-color: var(--k-accent);
-  background: var(--k-accent-tint);
+  border-left-color: var(--k-danger);
+  background: var(--k-danger-tint);
 }
 
 .k-store-notice-title {
@@ -412,7 +398,7 @@
   padding: 2px var(--k-space-sm);
   border: var(--k-thin-width) solid var(--k-divider);
   color: var(--k-text-secondary);
-  font-size: 12px;
+  font-size: 11px;
   white-space: nowrap;
 }
 
@@ -442,7 +428,7 @@
 }
 
 .k-store-auth-label {
-  font-size: 12px;
+  font-size: 11px;
   color: var(--k-text-primary);
 }
 
@@ -451,12 +437,12 @@
 }
 
 .k-store-auth[data-tone='warning'] {
-  border-color: var(--k-accent);
-  background: var(--k-accent-tint);
+  border-color: var(--k-danger);
+  background: var(--k-danger-tint);
 }
 
 .k-store-auth[data-tone='warning'] .k-store-auth-label {
-  color: var(--k-accent-bright);
+  color: var(--k-danger);
 }
 
 .k-store-auth-detail {
@@ -474,9 +460,10 @@
 .k-store-sample {
   display: inline-block;
   padding: 2px var(--k-space-sm);
-  background: var(--k-accent-fill, var(--k-accent));
-  color: var(--k-text-primary);
-  font-size: 12px;
+  background: var(--k-background);
+  border: 1px solid var(--k-danger);
+  color: var(--k-danger);
+  font-size: 11px;
 }
 
 .k-store-price {
@@ -517,8 +504,8 @@
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
-  gap: var(--k-space-lg) var(--k-space-md);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr));
+  gap: var(--k-space-md);
 }
 
 @media (max-width: 599px) {
@@ -533,14 +520,14 @@
   flex-direction: column;
   height: 100%;
   text-decoration: none;
-  border-left: var(--k-divider-width) solid var(--k-divider);
-  background: var(--k-surface-panel);
+  border: var(--k-thin-width) solid var(--k-divider);
+  background: var(--k-background);
   transition: border-color var(--k-motion-focus) var(--k-ease-out);
 }
 
 .k-store-card:hover,
 .k-store-card:focus-visible {
-  border-left-color: var(--k-accent);
+  border-color: var(--k-text-secondary);
   outline: none;
 }
 
@@ -551,15 +538,17 @@
 .k-store-card-media {
   position: relative;
   display: block;
-  aspect-ratio: 4 / 3;
-  background: #0b0b0d;
+  aspect-ratio: 1;
+  background: var(--k-elevated);
+  border-bottom: var(--k-thin-width) solid var(--k-divider);
   overflow: hidden;
 }
 
 .k-store-card-media img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  /* contain, not cover: a part is never cropped to fit the frame. */
+  object-fit: contain;
 }
 
 .k-store-card-noimage {
@@ -567,7 +556,7 @@
   align-items: center;
   justify-content: center;
   height: 100%;
-  min-height: 160px;
+  min-height: 0;
   color: var(--k-text-tertiary);
 }
 
@@ -597,9 +586,6 @@
   .k-store-card-body {
     padding: var(--k-space-sm);
   }
-  .k-store-card .k-store-chips .k-store-chip:nth-child(n + 3) {
-    display: none;
-  }
 }
 
 /* ── Categories ──────────────────────────────────────────────────────────── */
@@ -623,13 +609,12 @@
   padding: var(--k-space-md);
   text-decoration: none;
   border: var(--k-thin-width) solid var(--k-divider);
-  border-left: var(--k-divider-width) solid var(--k-divider);
   transition: border-color var(--k-motion-focus) var(--k-ease-out);
 }
 
 .k-store-category:hover,
 .k-store-category:focus-visible {
-  border-left-color: var(--k-accent);
+  border-color: var(--k-text-secondary);
   outline: none;
 }
 
@@ -676,6 +661,28 @@
 
 .k-store-filter-panel > summary {
   display: none;
+}
+
+/* At desktop width the filters are a permanent column: the disclosure's
+   content is shown whatever its `open` state, which is closed by default so
+   that a phone opens on the products. */
+@media (min-width: 900px) {
+  .k-store-filter-panel::details-content {
+    content-visibility: visible;
+    display: block;
+  }
+}
+
+/* A browser without ::details-content cannot be forced open, so there the
+   summary stays as the way in at every width. */
+@supports not selector(::details-content) {
+  .k-store-filter-panel > summary {
+    display: flex;
+    align-items: center;
+    min-height: var(--k-touch-target-min);
+    cursor: pointer;
+    color: var(--k-text-primary);
+  }
 }
 
 .k-store-filters {
@@ -778,7 +785,7 @@
 
 .k-store-gallery-main {
   aspect-ratio: 4 / 3;
-  background: #0b0b0d;
+  background: var(--k-elevated);
   border: var(--k-thin-width) solid var(--k-divider);
   overflow: hidden;
   display: flex;
@@ -866,7 +873,9 @@
 }
 
 .k-store-buy-added a {
-  color: var(--k-accent-bright);
+  color: var(--k-text-primary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .k-store-facts,
@@ -915,10 +924,10 @@
 
 .k-store-table {
   width: 100%;
-  min-width: 560px;
+  min-width: 460px;
   border-collapse: collapse;
   font-family: var(--k-font-technical);
-  font-size: 16px;
+  font-size: 15px;
 }
 
 .k-store-table th,
@@ -988,7 +997,7 @@
 }
 
 .k-store-review-reply {
-  border-left: var(--k-divider-width) solid var(--k-accent);
+  border-left: var(--k-divider-width) solid var(--k-divider-strong);
   padding-left: var(--k-space-md);
 }
 
@@ -1018,14 +1027,14 @@
 }
 
 .k-store-line[data-problem] {
-  border-left: var(--k-divider-width) solid var(--k-accent);
+  border-left: var(--k-divider-width) solid var(--k-danger);
   padding-left: var(--k-space-sm);
 }
 
 .k-store-line-media {
   width: 88px;
   aspect-ratio: 4 / 3;
-  background: #0b0b0d;
+  background: var(--k-surface);
   overflow: hidden;
 }
 
@@ -1048,7 +1057,7 @@
 }
 
 .k-store-line-issue {
-  color: var(--k-accent-bright);
+  color: var(--k-danger);
   text-transform: none;
   letter-spacing: 0.3px;
 }
@@ -1178,8 +1187,7 @@
 
 .k-store-ship:has(input:checked) {
   border-color: var(--k-accent);
-  border-left-width: var(--k-divider-width);
-  background: var(--k-accent-tint);
+  background: var(--k-elevated);
 }
 
 .k-store-ship input {
@@ -1226,7 +1234,9 @@
 }
 
 .k-store-order a {
-  color: var(--k-accent-bright);
+  color: var(--k-text-primary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .k-store-timeline {
@@ -1251,4 +1261,115 @@
 
 .k-store-steps li + li {
   margin-top: var(--k-space-sm);
+}
+
+/* ── Active filters, catalogue states and the two services ───────────────── */
+
+.k-store-active {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--k-space-sm);
+  list-style: none;
+  margin: 0 0 var(--k-space-md);
+  padding: 0;
+}
+
+.k-store-active a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 0 12px;
+  border: var(--k-thin-width) solid var(--k-divider-strong);
+  color: var(--k-text-primary);
+  font-size: 13px;
+  text-decoration: none;
+}
+
+.k-store-active a:hover,
+.k-store-active a:focus-visible {
+  border-color: var(--k-text-primary);
+}
+
+.k-store-active a[data-clear] {
+  border-color: transparent;
+  color: var(--k-text-secondary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.k-store-active-x {
+  color: var(--k-text-secondary);
+}
+
+@media (pointer: coarse) {
+  .k-store-active a {
+    min-height: var(--k-touch-target-min);
+  }
+}
+
+.k-store-status {
+  max-width: 62ch;
+  padding: clamp(24px, 3vw, 40px);
+  border: var(--k-thin-width) solid var(--k-divider);
+  background: var(--k-surface);
+}
+
+.k-store-status p {
+  margin: 0 0 var(--k-space-md);
+  color: var(--k-text-secondary);
+}
+
+.k-store-status > :last-child {
+  margin-bottom: 0;
+}
+
+.k-store-services {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: var(--k-space-md);
+}
+
+.k-store-service {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--k-space-md);
+  padding: clamp(20px, 2.4vw, 32px);
+  border: var(--k-thin-width) solid var(--k-divider);
+}
+
+.k-store-service p {
+  margin: 0;
+  color: var(--k-text-secondary);
+}
+
+.k-store-service .k-store-button {
+  margin-top: auto;
+}
+
+.k-store-quicknav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  list-style: none;
+  margin: var(--k-space-md) 0 0;
+  padding: 0;
+}
+
+.k-store-quicknav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--k-touch-target-min);
+  color: var(--k-text-secondary);
+  font-size: 14px;
+  text-decoration: none;
+  border-bottom: var(--k-thin-width) solid transparent;
+}
+
+.k-store-quicknav a:hover,
+.k-store-quicknav a:focus-visible {
+  color: var(--k-text-primary);
+  border-bottom-color: var(--k-text-secondary);
 }

@@ -803,19 +803,56 @@ differ, checkout is closed. Do the switch at a quiet hour.
 
 ### D6. Redirect the old domain
 
-- **Action** Vercel → Domains → the old domain → **Redirect to** `<domain>`,
-  status **308 Permanent**. Vercel preserves path and query.
+The redirect is done **by the website**, not by Vercel's domain-level
+"Redirect to" setting. A domain-level redirect also redirects `/api/…`, and the
+services that call those addresses (the payment processor's webhook, the CMS's
+revalidation hook) do not follow redirects: orders would stop being confirmed.
+The website's rules (`lib/seo/domain.ts`) redirect pages and leave those routes
+answering on the old host until D7-D9 have re-pointed their callers.
+
+- **Action**
+  1. Vercel → Domains: keep the old domain(s) attached to the project as
+     ordinary domains (no "Redirect to").
+  2. Vercel → Environment Variables → **Production**:
+     `LEGACY_HOSTS=<old-host>,www.<old-host>` and `LEGACY_REDIRECT_ENABLED=true`.
+     Optionally `LEGACY_ROOT_TARGET=/the-kanjo` to send the old homepage - which
+     was the game's page - to the game's page rather than to the new homepage.
+  3. Redeploy production. The rules are compiled at build time.
+- **Permission** Vercel project owner. **This changes production** and needs
+  its own approval. Do it only after D5 verifies.
+- **Expected** Every page on the old host answers **308** to the same path on
+  `<NEW_ORIGIN>`, query string included. `/api/…`, `/admin…` and `/_next/…` are
+  served on the old host as before.
 - **Verify**
   ```bash
-  curl -sI <OLD_ORIGIN>/parts/some-product | grep -iE '^(HTTP|location)'
-  # 308, location: <NEW_ORIGIN>/parts/some-product
+  curl -sI <OLD_ORIGIN>/updates | grep -iE '^(HTTP|location)'
+  # 308, location: <NEW_ORIGIN>/updates
   curl -sI '<OLD_ORIGIN>/orders/LF-XXXXXXXX?t=abc' | grep -i location
   # location keeps the path AND the ?t= token
+  curl -s -o /dev/null -w '%{http_code}\n' -X POST <OLD_ORIGIN>/api/store/revalidate
+  # 401 or 403 from the application - NOT 308
+  curl -sI <NEW_ORIGIN>/ | grep -i '^HTTP'      # 200: the new host is never redirected
   ```
-- **If it fails** If the query string is dropped, order links in emails already
-  sent stop working: do not proceed until it is preserved.
-- **Rollback** Remove the redirect; the old domain serves the site again (with
-  canonicals pointing at the new one).
+- **If it fails** Nothing redirects: one of the three variables is missing or
+  `NEXT_PUBLIC_SITE_URL` is not a plain `https://` origin (the rules switch
+  themselves off rather than guess). A loop is not possible: a rule is never
+  generated for the canonical host.
+- **Rollback** Remove `LEGACY_REDIRECT_ENABLED` and redeploy. The old domain
+  serves the site again, with canonicals pointing at the new one.
+
+**URL mapping.** Paths do not change, so the mapping is one line per family:
+
+| Old URL | New URL |
+|---|---|
+| `<OLD_ORIGIN>/` | `<NEW_ORIGIN>/` (or `<NEW_ORIGIN>/the-kanjo` with `LEGACY_ROOT_TARGET`) |
+| `<OLD_ORIGIN>/updates`, `/updates/<slug>` | same path on `<NEW_ORIGIN>` |
+| `<OLD_ORIGIN>/privacy`, `/terms` | same path |
+| `<OLD_ORIGIN>/parts…`, `/builds`, `/policies…` | same path |
+| `<OLD_ORIGIN>/orders/<ref>?t=<token>` | same path and query |
+| `<OLD_ORIGIN>/api/…`, `/admin…` | **not redirected** |
+
+The game's own page, `/the-kanjo`, is new in this release and exists on both
+hosts before the cutover.
 
 **Old order links.** An order link is `<origin>/orders/<reference>?t=<token>`.
 The token depends only on the reference and the CMS's secret, not on the
@@ -859,12 +896,45 @@ are not recorded until Stripe's retries reach a working endpoint.
 
 ### D10. Search engines
 
-- **Action** Google Search Console: add and verify `<domain>` as a property;
-  submit `<NEW_ORIGIN>/sitemap.xml`; on the old property use Settings → Change
-  of address. Keep the old property and the 308 redirects for at least a year.
-- **Verify** A week later: Pages report on the new property shows indexed
-  pages; the old property shows redirects, not errors.
-- **Rollback** Cancel the change of address.
+Nothing here can be done before D5 and D6, and none of it is instant. The site
+makes no claim about indexing or ranking; this is the checklist that lets
+Google carry the old site's standing across.
+
+- **Before the cutover (any time)**
+  1. Search Console: confirm the **old** property is verified and export its
+     Pages and Performance reports as the baseline.
+  2. Add and verify the **new** domain as a Domain property (DNS TXT record).
+- **At the cutover, after D6 verifies**
+  3. `curl -s <NEW_ORIGIN>/robots.txt` allows crawling and names
+     `<NEW_ORIGIN>/sitemap.xml`. A production deployment is indexable only when
+     `VERCEL_ENV=production` and `NEXT_PUBLIC_NOINDEX` is unset.
+  4. Submit `<NEW_ORIGIN>/sitemap.xml` in the new property.
+  5. Old property → Settings → **Change of address** → the new property.
+     Google validates the 308 from the old homepage itself.
+  6. URL Inspection → request indexing for `<NEW_ORIGIN>/`,
+     `<NEW_ORIGIN>/the-kanjo` and `<NEW_ORIGIN>/parts` (once it holds products).
+  7. Update the links the project controls: the TikTok, YouTube and Patreon
+     profile links, and the publisher's site.
+- **After**
+  8. Weekly for a month: the new property's Pages report gains indexed pages;
+     the old one shows "Page with redirect", not errors. Rich results report:
+     Product and Breadcrumb items valid.
+  9. Keep the old domain registered and the redirect in place for **at least a
+     year**. Do not let the old domain lapse.
+- **Verify** `site:<domain>` returns pages; the old domain's results are
+  replaced over the following weeks. Record dates; do not report rankings that
+  were not measured.
+- **Rollback** Cancel the change of address, then F5.
+
+**What the site publishes for search, and from where.** The name
+*LAPFIRE Motorsport*, the title template and the default description are in
+`lib/brand.ts`, in code. The content document in the shared Supabase project
+still says THE KANJO in its `title` and `seo` fields; those are now read as the
+**game's** name and description and used on `/the-kanjo` only. Nothing in that
+project needs editing for the rebrand to hold, and nothing in it can undo it.
+Two stored items are worth the owner's attention, in the site's own admin, when
+convenient: the article *site-foundation* describes the previous design, and
+the privacy and terms texts name thekanjo.com.
 
 ---
 

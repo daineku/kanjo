@@ -4,7 +4,7 @@ import { notFound, permanentRedirect } from 'next/navigation'
 
 import { CatalogListing } from '@/components/store/CatalogBrowser'
 import { Breadcrumbs, SampleCatalogNotice, StoreSection, StoreUnavailable } from '@/components/store/StoreChrome'
-import { STORE_NAME, storePageMetadata } from '@/lib/seo/store'
+import { storePageMetadata } from '@/lib/seo/store'
 import { findRedirect } from '@/lib/store/client'
 import {
   categoryTrail,
@@ -33,16 +33,17 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
   const [{ slug }, raw] = await Promise.all([params, searchParams])
   const { settings, catalog } = await loadStorePage()
   const category = catalog?.categories.find((entry) => entry.slug === slug)
-  if (!catalog || !category) return { title: { absolute: STORE_TITLE }, robots: { index: false } }
+  if (!catalog) return { title: { absolute: STORE_TITLE } }
+  if (!category) return { title: { absolute: STORE_TITLE }, robots: { index: false } }
 
   const query = parseCatalogQuery(raw, slug)
   const path = `/parts/category/${slug}`
   return storePageMetadata(settings, {
-    title: category.seoTitle ?? `${category.name} - JDM and Honda Parts`,
+    title: category.seoTitle ?? category.name,
     description:
       category.seoDescription ??
       category.description ??
-      `${category.name} for Honda Civic, Integra and other JDM cars from ${STORE_NAME}.`,
+      `${category.name} at ${STORE_TITLE}. Each listing states its condition, provenance and recorded vehicle fitment.`,
     path,
     canonical: path,
     noIndex: hasActiveFilters(query) || realProductCount(catalog, slug) === 0,
@@ -82,8 +83,8 @@ export default async function CategoryPage({ params, searchParams }: Props) {
       <StoreSection
         id="category"
         level={1}
-        eyebrow={trail.length > 1 ? trail[trail.length - 2]!.name.toUpperCase() : STORE_NAME}
-        heading={category.name.toUpperCase()}
+        eyebrow={trail.length > 1 ? trail[trail.length - 2]!.name : STORE_TITLE}
+        heading={category.name}
         standfirst={category.description ? <p>{category.description}</p> : undefined}
       >
         {children.length > 0 && (

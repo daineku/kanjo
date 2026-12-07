@@ -3,46 +3,28 @@
    components, so a deployment with the store switched off renders neither and
    the rules are inert. */
 
-/* ── Header cart link ─────────────────────────────────────────────────── */
+/* ── Header cart link ───────────────────────────────────────────────────── */
+/* Its type is set with the header's navigation in production-tuning.css; this
+   sheet only places the count. */
 
 .k-store-cartlink {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--k-space-xs);
-  min-height: var(--k-touch-target-min);
-  padding: 0 var(--k-space-sm);
-  color: var(--k-text-primary);
-  text-decoration: none;
-  border-left: var(--k-divider-width) solid var(--k-divider);
+  gap: 6px;
   flex: 0 0 auto;
 }
 
-.k-store-cartlink:hover,
-.k-store-cartlink:focus-visible {
-  border-left-color: var(--k-accent);
-  color: var(--k-accent-bright);
+.k-store-cartlink-count:empty {
+  display: none;
 }
 
 .k-store-cartlink-count {
-  display: inline-block;
-  min-width: 2ch;
-  color: var(--k-accent-bright);
-}
-
-/* ── Homepage promo ──────────────────────────────────────────────────────── */
-
-.k-store-promo-inner {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: var(--k-space-lg);
-  padding: var(--k-space-lg);
-  border-left: var(--k-divider-width) solid var(--k-accent);
-  background: var(--k-accent-tint);
-}
-
-.k-store-promo-inner > div {
-  min-width: 0;
-  max-width: 60ch;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  background: var(--k-accent);
+  color: var(--k-on-accent);
+  font-size: 11px;
+  letter-spacing: 0;
 }

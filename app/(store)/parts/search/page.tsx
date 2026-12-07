@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 
 import { CatalogListing } from '@/components/store/CatalogBrowser'
 import { Breadcrumbs, SampleCatalogNotice, StoreSection, StoreUnavailable } from '@/components/store/StoreChrome'
-import { STORE_NAME, storePageMetadata } from '@/lib/seo/store'
+import { storePageMetadata } from '@/lib/seo/store'
 import { parseCatalogQuery, runCatalogQuery } from '@/lib/store/filter'
 import { loadStorePage, type SearchParams } from '@/lib/store/page'
 import { STORE_TITLE } from '@/lib/store/brand'
@@ -43,7 +43,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Searc
         />
       </div>
       {catalog.settings.sampleCatalog && <SampleCatalogNotice />}
-      <StoreSection id="search" level={1} eyebrow={STORE_NAME} heading={query.q ? `RESULTS FOR "${query.q.toUpperCase()}"` : 'ALL PARTS'}>
+      <StoreSection id="search" level={1} eyebrow={STORE_TITLE} heading={query.q ? `Results for "${query.q}"` : 'All parts'}>
         <CatalogListing action="/parts/search" catalog={catalog} query={query} result={result} />
       </StoreSection>
     </>

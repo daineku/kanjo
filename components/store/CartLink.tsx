@@ -29,8 +29,8 @@ export function CartLink() {
   }, [])
 
   return (
-    <Link href="/cart" prefetch={false} className="k-store-cartlink k-small" aria-label={count ? `Cart, ${count} items` : 'Cart'}>
-      CART
+    <Link href="/cart" prefetch={false} className="k-store-cartlink" aria-label={count ? `Cart, ${count} items` : 'Cart'}>
+      Cart
       <span className="k-store-cartlink-count" aria-hidden="true">
         {count ? count : ''}
       </span>

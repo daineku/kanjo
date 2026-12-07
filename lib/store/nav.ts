@@ -1,36 +1,59 @@
-import type { NavItem, SiteSettings } from '@/lib/content/types'
+import { GAME_NAME, GAME_PATH } from '../brand.ts'
+import type { NavItem, SiteSettings } from '../content/types.ts'
 
 /**
- * PARTS, in the navigation — added in code, on purpose.
+ * The site's navigation, assembled in code.
  *
- * The site's nav and footer links are CONTENT: in production they live in the
- * Supabase document, not in this repository. Adding PARTS there would make the
- * link's existence depend on somebody editing a row at the right moment, and
- * would leave it pointing at a 404 on any deployment without a store backend.
+ * The stored `nav` and footer links are CONTENT: in production they live in a
+ * shared Supabase document that is not edited as part of a deployment. Two
+ * destinations cannot depend on somebody editing that row at the right
+ * moment:
  *
- * So the link follows the same switch as the store itself (lib/store/config):
- * present exactly when the store is, absent otherwise, with nothing to keep in
- * step. An editor who has already added a PARTS item by hand keeps theirs —
- * nothing is duplicated.
+ *   Parts       exists exactly when the store does (lib/store/config), so it
+ *               can never point at a 404 on a deployment with no backend.
+ *   The Kanjo   the game's own page, which this codebase adds.
+ *
+ * Both are added here; whatever the stored document lists follows them, minus
+ * anything that would duplicate one. An editor's own items are kept.
  *
  * Pure: takes the flag as an argument, so it is usable from a test.
  */
 
-const PARTS: NavItem = { label: 'PARTS', href: '/parts', visible: true }
-const POLICIES: NavItem = { label: 'STORE POLICIES', href: '/policies', visible: true }
+type NavSource = Pick<SiteSettings, 'nav' | 'footer'>
 
-const has = (items: NavItem[], href: string) =>
-  items.some((item) => item.href.replace(/\/+$/, '') === href)
+const PARTS: NavItem = { label: 'Parts', href: '/parts', visible: true }
+const GAME: NavItem = { label: GAME_NAME, href: GAME_PATH, visible: true }
+const POLICIES: NavItem = { label: 'Store policies', href: '/policies', visible: true }
 
-export function withStoreNav(settings: SiteSettings, storeEnabled: boolean): SiteSettings {
-  if (!storeEnabled) return settings
+const clean = (href: string) => href.replace(/\/+$/, '') || '/'
+const has = (items: NavItem[], href: string) => items.some((item) => clean(item.href) === href)
 
-  const nav = has(settings.nav, PARTS.href) ? settings.nav : [PARTS, ...settings.nav]
-  const footerLinks = [
-    ...(has(settings.footer.links, PARTS.href) ? [] : [PARTS]),
-    ...settings.footer.links,
-    ...(has(settings.footer.links, POLICIES.href) ? [] : [POLICIES]),
-  ]
+/** "UPDATES" in the stored document becomes "Updates"; the stylesheet sets the case. */
+function sentence(label: string): string {
+  const trimmed = label.trim()
+  if (trimmed !== trimmed.toUpperCase()) return trimmed
+  return trimmed.charAt(0) + trimmed.slice(1).toLowerCase()
+}
 
-  return { ...settings, nav, footer: { ...settings.footer, links: footerLinks } }
+const stored = (items: NavItem[]) =>
+  items
+    .filter((item) => item.visible !== false && item.href.trim() !== '' && item.label.trim() !== '')
+    // A fragment link into the old one-page homepage has no target any more.
+    .filter((item) => !item.href.startsWith('/#') && !item.href.startsWith('#'))
+    .map((item) => ({ ...item, label: sentence(item.label) }))
+
+/** The header: Parts (when the store exists), The Kanjo, then the stored items. */
+export function siteNav(settings: NavSource, storeEnabled: boolean): NavItem[] {
+  const rest = stored(settings.nav).filter(
+    (item) => clean(item.href) !== PARTS.href && clean(item.href) !== GAME.href && clean(item.href) !== '/',
+  )
+  return [...(storeEnabled ? [PARTS] : []), GAME, ...rest]
+}
+
+/** The footer: the header's destinations, the stored footer links, store policies. */
+export function footerNav(settings: NavSource, storeEnabled: boolean): NavItem[] {
+  const primary = siteNav(settings, storeEnabled)
+  const extra = stored(settings.footer.links).filter((item) => !has(primary, clean(item.href)))
+  const policies = storeEnabled && !has([...primary, ...extra], POLICIES.href) ? [POLICIES] : []
+  return [...primary, ...extra, ...policies]
 }

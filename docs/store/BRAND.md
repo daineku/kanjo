@@ -1,3 +1,15 @@
+# LAPFIRE naming
+
+## 0. The site brand
+
+Since the frontend refinement the whole site is **LAPFIRE Motorsport**. Its
+name, title template, default description, wordmark and social image are
+constants in `lib/brand.ts`. The content document's `title` and `seo` fields -
+stored in the shared Supabase project and not edited by a deployment - still
+name THE KANJO; they are read as the **game's** name and description and used
+on `/the-kanjo`. The header and footer navigation are assembled in
+`lib/store/nav.ts`. The sections below record the earlier, commerce-only pass.
+
 # LAPFIRE naming in the commerce code
 
 The parts business launches as **LAPFIRE Parts**. *The Kanjo* remains the name

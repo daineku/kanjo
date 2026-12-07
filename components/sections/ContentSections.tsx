@@ -1,7 +1,6 @@
 import Link from 'next/link'
 
 import { LocalizedParagraphCopy } from '@/components/i18n/LocalizedHomeCopy'
-import { MediaPlate } from '@/components/kanjo/MediaPlate'
 import { ScreenshotGrid } from '@/components/kanjo/ScreenshotGrid'
 import { EmptyNotice, Section } from '@/components/kanjo/Section'
 import { VideoEmbed } from '@/components/kanjo/VideoEmbed'
@@ -105,7 +104,7 @@ export function IntroSection({ id, config }: { id: string; config: IntroConfig }
             id: `${id}-block-${index}`,
             provider: 'youtube',
             ref: videoId,
-            title: block.title ?? 'THE KANJO gameplay',
+            title: block.title ?? 'The Kanjo gameplay',
             poster: { src: youTubeThumbnail(videoId), alt: '', width: 480, height: 360 },
             featured: false,
             published: true,
@@ -156,18 +155,14 @@ export function VideoSection({
           .filter((video): video is Video => Boolean(video))
       : videos
 
+  // No footage, no section: an empty frame promising clips is filler.
+  if (selected.length === 0) return null
   return (
     // WIDE, not the reading column. This is the site's single most important
     // media surface and the first build constrained it to 930px, which made the
     // featured video narrower than the text beside it.
     <Section id={id} header={cleanHeader(config)} width="wide">
-      {selected.length === 0 ? (
-        <MediaPlate
-          ratio="16 / 9"
-          label="NO FOOTAGE PUBLISHED YET"
-          detail="Gameplay and cinematic clips will appear here"
-        />
-      ) : config.layout === 'featured' ? (
+      {config.layout === 'featured' ? (
         selected.slice(0, 1).map((video) => (
           <figure key={video.id} style={{ margin: 0 }}>
             <VideoEmbed video={video} priority />
@@ -224,40 +219,12 @@ export function MediaSection({
           .filter((item): item is MediaItem => Boolean(item))
       : pool
   const shown = config.limit ? selected.slice(0, config.limit) : selected
+  // No screenshots, no section. Empty plates are not content.
+  if (shown.length === 0) return null
 
   return (
     <Section id={id} header={cleanHeader(config)} width="wide">
-      {shown.length === 0 ? (
-        <ul className="k-grid k-grid--media">
-          {/* Three plates at 16:9 — the shape a real screenshot set will take,
-              so the layout is already correct when captures land. Only the first
-              carries the label; three copies of the same notice is noise. */}
-          {[0, 1, 2].map((slot) => (
-            <li key={slot}>
-              <MediaPlate
-                ratio="16 / 9"
-                label={slot === 0 ? 'NO SCREENSHOTS PUBLISHED YET' : undefined}
-                detail={slot === 0 ? 'Captures from the night loop will appear here' : undefined}
-              />
-            </li>
-          ))}
-        </ul>
-      ) : (
-        /**
-         * A plain CSS grid, plus the viewer it opens.
-         *
-         * No masonry library, no JS relayout, no `imagesLoaded`, no auto-cycle,
-         * no hover-triggered fetch — each is recorded in Daineku's handoff as a
-         * source of duplicate requests or layout flashes. Space comes from each
-         * image's own declared intrinsic dimensions, so nothing shifts as
-         * images arrive.
-         *
-         * It is a client component because opening a screenshot needs state. It
-         * is still server-rendered into the initial HTML and ships no
-         * dependency — the viewer is this project's own code.
-         */
-        <ScreenshotGrid items={shown} />
-      )}
+      <ScreenshotGrid items={shown} />
     </Section>
   )
 }
@@ -287,7 +254,7 @@ export function StatusSection({ id, config }: { id: string; config: StatusConfig
               style={{
                 margin: 0,
                 textAlign: 'right',
-                color: row.emphasis ? 'var(--k-accent)' : 'var(--k-text-primary)',
+                color: 'var(--k-text-primary)',
               }}
             >
               {row.value}
@@ -345,7 +312,7 @@ export function UpdatesSection({
   return (
     <Section id={id} header={cleanHeader(config)}>
       {shown.length === 0 ? (
-        <EmptyNotice>NO UPDATES PUBLISHED YET</EmptyNotice>
+        <EmptyNotice>No updates have been published yet.</EmptyNotice>
       ) : (
         <>
           <ul className="k-grid k-grid--rows">
@@ -358,7 +325,7 @@ export function UpdatesSection({
           {updates.length > shown.length && (
             <p style={{ marginTop: 'clamp(24px, 3vw, 40px)', marginBottom: 0 }}>
               <Link className="k-action k-link-action" href={config.indexHref} prefetch={false}>
-                ALL UPDATES
+                All updates
               </Link>
             </p>
           )}

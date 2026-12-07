@@ -4,6 +4,7 @@ import { BuildInquiryForm } from '@/components/store/EnquiryForms'
 import { Notice, StoreSection } from '@/components/store/StoreChrome'
 import { storePageMetadata } from '@/lib/seo/store'
 import { knownCountries } from '@/lib/store/countries'
+import { realProducts } from '@/lib/store/filter'
 import { loadStorePage } from '@/lib/store/page'
 import { STORE_BRAND } from '@/lib/store/brand'
 
@@ -17,11 +18,13 @@ import { STORE_BRAND } from '@/lib/store/brand'
  */
 
 export async function generateMetadata(): Promise<Metadata> {
-  const { settings } = await loadStorePage()
+  const { settings, catalog } = await loadStorePage()
   return storePageMetadata(settings, {
-    title: 'Custom Honda Builds from Thailand',
+    // An enquiry page for a store with nothing listed is not a search result.
+    noIndex: !catalog || realProducts(catalog).length === 0,
+    title: 'Custom Build Enquiries',
     description:
-      'Custom Honda Civic and Integra builds, planned with you and built in Thailand. Enquiry and quotation service.',
+      'Custom build enquiries at LAPFIRE: tell us the car, the budget and how it will be used. Projects are discussed first and priced by written quotation.',
     path: '/builds',
   })
 }
@@ -32,23 +35,19 @@ export default async function BuildsPage() {
     <>
       <section className="k-store-hero" aria-labelledby="builds-title">
         <div className="k-shell">
-          <p className="k-small" style={{ color: 'var(--k-accent)' }}>
-            {STORE_BRAND} CUSTOM BUILDS
-          </p>
+          <p className="k-eyebrow">{STORE_BRAND}</p>
           <h1 id="builds-title" className="k-hero-title k-store-hero-title">
-            BUILT IN THAILAND. DRIVEN WORLDWIDE.
+            Custom builds
           </h1>
           <p className="k-body k-store-standfirst">
-            Honda builds in the spirit of the Kanjo: planned around how you will drive the car, put together in
-            Thailand, and quoted line by line.
+            Builds are taken on by enquiry. A project is discussed first and priced by written quotation; nothing is
+            agreed before that.
           </p>
         </div>
       </section>
-
       <StoreSection
         id="how"
-        eyebrow="HOW IT WORKS"
-        heading="AN ENQUIRY, THEN A QUOTATION"
+        heading="An enquiry, then a quotation"
         standfirst={
           <ol className="k-store-steps">
             <li>Tell us the chassis, the budget, how you will use the car and where it will live.</li>
@@ -57,7 +56,7 @@ export default async function BuildsPage() {
           </ol>
         }
       >
-        <Notice tone="warning" title="IMPORTANT">
+        <Notice tone="warning" title="Import and registration">
           <p>
             Whether a vehicle can be imported, registered and driven on the road depends on its age, its specification and
             the destination country&apos;s rules. We do not promise import eligibility, road registration or a shipping
@@ -66,7 +65,7 @@ export default async function BuildsPage() {
         </Notice>
       </StoreSection>
 
-      <StoreSection id="enquire" eyebrow="START" heading="REQUEST A QUOTATION">
+      <StoreSection id="enquire" heading="Send an enquiry">
         <BuildInquiryForm countries={knownCountries()} />
       </StoreSection>
     </>

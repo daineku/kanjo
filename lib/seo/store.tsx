@@ -14,7 +14,7 @@ import { absoluteUrl, siteOrigin } from './metadata'
 import { JsonLd } from './structuredData'
 
 /**
- * Metadata and structured data for THE KANJO PARTS.
+ * Metadata and structured data for LAPFIRE Parts.
  *
  * The site-wide rule holds here with more at stake: A FIELD IS EMITTED ONLY IF
  * IT IS TRUE AND CONFIGURED. Product markup is a machine-readable offer — a
@@ -29,6 +29,7 @@ import { JsonLd } from './structuredData'
  *   - no Product node at all for a development sample.
  */
 
+import { SITE_NAME, SOCIAL_IMAGE } from '@/lib/brand'
 import { STORE_NAME, STORE_TITLE } from '@/lib/store/brand'
 
 export { STORE_NAME, STORE_TITLE }
@@ -52,12 +53,20 @@ export function storePageMetadata(
     canonical?: string
   },
 ): Metadata {
-  const images = image
+  const own = image
     ? [{ url: image.url, width: image.width, height: image.height, alt: image.alt || undefined }]
     : undefined
   // Store pages are titled for the STORE. `absolute` opts out of the site's
   // title template, which names the game and is edited as content.
   const fullTitle = title.toLowerCase().includes(STORE_TITLE.toLowerCase()) ? title : `${title} | ${STORE_TITLE}`
+  // A product's own photograph when it has one; the site's preview otherwise,
+  // so a shared store link is never a bare text card.
+  const fallback = {
+    url: absoluteUrl(settings, SOCIAL_IMAGE.src),
+    width: SOCIAL_IMAGE.width,
+    height: SOCIAL_IMAGE.height,
+    alt: SOCIAL_IMAGE.alt,
+  }
   return {
     title: { absolute: fullTitle },
     description,
@@ -67,14 +76,14 @@ export function storePageMetadata(
       title: fullTitle,
       description,
       url: absoluteUrl(settings, path),
-      siteName: STORE_TITLE,
-      ...(images ? { images } : {}),
+      siteName: SITE_NAME,
+      images: own ?? [fallback],
     },
     twitter: {
-      card: images ? 'summary_large_image' : 'summary',
+      card: 'summary_large_image',
       title: fullTitle,
       description,
-      ...(images ? { images: images.map((entry) => entry.url) } : {}),
+      images: (own ?? [fallback]).map((entry) => entry.url),
     },
     ...(noIndex ? { robots: { index: false, follow: true } } : {}),
   }

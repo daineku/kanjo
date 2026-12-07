@@ -1,4 +1,3 @@
-import { Reveal } from '@/components/motion/Reveal'
 import { EmptyNotice, Section } from '@/components/kanjo/Section'
 import { real } from '@/lib/content/placeholder'
 import type { PatreonConfig, PatreonFeed, PatreonPost } from '@/lib/content/types'
@@ -73,7 +72,7 @@ export function PatreonSection({
 
     return (
       <Section id={id} header={header}>
-        <Reveal className="k-patreon-fallback" stagger={0.08} distance={20}>
+        <div className="k-patreon-fallback">
           {real(config.fallbackDescription) && (
             <p className="k-body k-patreon-fallback-copy">
               {config.fallbackDescription}
@@ -86,20 +85,20 @@ export function PatreonSection({
           ) : (
             <EmptyNotice>PATREON PAGE NOT CONFIGURED</EmptyNotice>
           )}
-        </Reveal>
+        </div>
       </Section>
     )
   }
 
   return (
     <Section id={id} header={header}>
-      <Reveal as="ul" className="k-post-list" stagger={0.09} distance={26}>
+      <ul className="k-post-list">
         {visible.map((post) => (
           <li key={post.id}>
             <PatreonRow post={post} />
           </li>
         ))}
-      </Reveal>
+      </ul>
 
     </Section>
   )
@@ -136,9 +135,7 @@ function PatreonRow({ post }: { post: PatreonPost }) {
           that browsers recover from unpredictably. It is NOT aria-hidden — it is
           real information, and as part of the anchor's text it is also what
           gives the link an accessible name that ends in its own purpose. */}
-      <span className="k-post-action k-small">
-        OPEN
-      </span>
+      <span className="k-post-action k-small">Read on Patreon</span>
     </a>
   )
 }

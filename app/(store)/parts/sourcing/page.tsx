@@ -2,8 +2,10 @@ import type { Metadata } from 'next'
 
 import { SourcingForm } from '@/components/store/EnquiryForms'
 import { Breadcrumbs, StoreSection } from '@/components/store/StoreChrome'
-import { STORE_NAME, storePageMetadata } from '@/lib/seo/store'
+import { storePageMetadata } from '@/lib/seo/store'
+import { STORE_TITLE } from '@/lib/store/brand'
 import { knownCountries } from '@/lib/store/countries'
+import { realProducts } from '@/lib/store/filter'
 import { loadStorePage } from '@/lib/store/page'
 
 /**
@@ -13,11 +15,13 @@ import { loadStorePage } from '@/lib/store/page'
  */
 
 export async function generateMetadata(): Promise<Metadata> {
-  const { settings } = await loadStorePage()
+  const { settings, catalog } = await loadStorePage()
   return storePageMetadata(settings, {
-    title: 'Rare JDM Parts Sourcing',
+    // An enquiry page for a store with nothing listed is not a search result.
+    noIndex: !catalog || realProducts(catalog).length === 0,
+    title: 'Request a Part',
     description:
-      'Looking for a discontinued or hard-to-find Honda or JDM part? Tell us the car and the part and we will look for it in Thailand and across Asia.',
+      'Looking for a part that is not listed? Tell us the car and the part. A request is free, is not an order, and is answered with the condition, provenance and price of anything found.',
     path: '/parts/sourcing',
   })
 }
@@ -31,24 +35,21 @@ export default async function SourcingPage() {
           settings={settings}
           crumbs={[
             { name: 'Parts', path: '/parts' },
-            { name: 'Sourcing', path: '/parts/sourcing' },
+            { name: 'Request a part', path: '/parts/sourcing' },
           ]}
         />
       </div>
       <StoreSection
         id="sourcing"
         level={1}
-        eyebrow={STORE_NAME}
-        heading="RARE PARTS SOURCING"
+        eyebrow={STORE_TITLE}
+        heading="Request a part"
         standfirst={
           <>
-            <p>
-              Discontinued trim, used originals, limited-production parts: tell us what you need and for which car. We
-              search through suppliers, workshops and private sellers in Thailand and across Asia.
-            </p>
+            <p>Looking for a part that is not in the catalogue? Tell us what you need and for which car.</p>
             <p>
               A request is free and is not an order. If we find the part we will reply with what it is, its condition,
-              its provenance and a price including shipping options to you, and you decide.
+              its provenance and a price, and you decide. We cannot promise that a part will be found.
             </p>
           </>
         }

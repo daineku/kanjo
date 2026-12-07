@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 
 import { CheckoutForm } from '@/components/store/CheckoutForm'
 import { StoreSection, StoreUnavailable } from '@/components/store/StoreChrome'
-import { PRIVATE_ROBOTS, STORE_NAME } from '@/lib/seo/store'
+import { PRIVATE_ROBOTS } from '@/lib/seo/store'
 import { loadStorePage } from '@/lib/store/page'
 import { STORE_TITLE } from '@/lib/store/brand'
 
@@ -15,7 +15,7 @@ export default async function CheckoutPage() {
   const { catalog } = await loadStorePage()
   if (!catalog) return <StoreUnavailable />
   return (
-    <StoreSection id="checkout" level={1} eyebrow={STORE_NAME} heading="CHECKOUT">
+    <StoreSection id="checkout" level={1} eyebrow={STORE_TITLE} heading="Checkout">
       <CheckoutForm settings={catalog.settings} />
     </StoreSection>
   )

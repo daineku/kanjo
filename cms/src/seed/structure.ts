@@ -103,7 +103,7 @@ export async function seedStructure(strapi: Core.Strapi): Promise<string[]> {
         data: {
           storeCurrency: 'USD',
           checkoutEnabled: false,
-          checkoutDisabledMessage: 'Online checkout opens soon. Add parts to your cart to save them, or send us a sourcing request.',
+          checkoutDisabledMessage: 'Online ordering is not open. You can browse the catalogue, keep a cart on this device, or send a part request.',
           handlingDaysInStock: 3,
           handlingDaysSourced: 14,
           handlingDaysMadeToOrder: 10,

@@ -1,47 +1,36 @@
 import Link from 'next/link'
 
-import { getCatalog } from '@/lib/store/client'
-import { realProducts } from '@/lib/store/filter'
-import { storeEnabled } from '@/lib/store/server'
-
-import './entry.css'
-import { STORE_NAME } from '@/lib/store/brand'
+import { STORE_TITLE } from '@/lib/store/brand'
 
 /**
- * The homepage's one line about the store.
+ * The homepage's way into the store.
  *
- * Deliberately small: the homepage is the game's title screen, and the store
- * is a branch off it, not a replacement for it. It renders NOTHING unless the
- * store is switched on AND the catalogue holds at least one real (non-sample)
- * published product — so the homepage never advertises an empty shop or a
- * development catalogue.
+ * Rendered by the homepage ONLY when the store is switched on and the
+ * catalogue holds at least one real (non-sample) published product - the page
+ * makes that decision once and passes it to the hero as well, so the homepage
+ * never advertises an empty shop or a development catalogue.
  *
- * It reads the same cached catalogue fetch every store page uses, with a short
- * timeout and no throw, so it cannot slow or break the homepage: a failure is
- * simply no promo.
+ * It says what the store is and nothing about where it ships, how fast, or
+ * from where: those depend on the shipping configuration and are stated on the
+ * product and cart pages, from the configuration itself.
  */
-export async function PartsPromo() {
-  if (!storeEnabled()) return null
-  const catalog = await getCatalog()
-  if (!catalog || realProducts(catalog).length === 0) return null
-
+export function PartsPromo() {
   return (
-    <section className="k-section k-store-promo" aria-labelledby="parts-promo-heading">
+    <section className="k-section" aria-labelledby="parts-promo-heading">
       <div className="k-shell">
-        <div className="k-store-promo-inner">
+        <div className="k-entry">
           <div>
-            <p className="k-small" style={{ color: 'var(--k-accent)' }}>
-              {STORE_NAME}
-            </p>
-            <h2 id="parts-promo-heading" className="k-store-h2">
-              RARE JDM PARTS. CUSTOM COMPONENTS.
+            <p className="k-eyebrow">Store</p>
+            <h2 id="parts-promo-heading" className="k-section-title" style={{ marginTop: 10 }}>
+              {STORE_TITLE}
             </h2>
-            <p className="k-body k-store-standfirst">
-              Honda parts and custom-made components, sourced in Asia and shipped from Thailand.
+            <p className="k-body">
+              Parts for Honda Civic and other Japanese cars. Every listing states its condition, where it comes from
+              and the vehicles it has a recorded fitment for.
             </p>
           </div>
-          <Link href="/parts" prefetch={false} className="k-store-button">
-            BROWSE PARTS
+          <Link href="/parts" prefetch={false} className="k-button">
+            Browse parts
           </Link>
         </div>
       </div>

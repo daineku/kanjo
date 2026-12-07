@@ -1,5 +1,5 @@
 /**
- * Whether THE KANJO PARTS exists on this deployment, and where its backend is.
+ * Whether LAPFIRE Parts exists on this deployment, and where its backend is.
  *
  * ── ONE SWITCH, AND IT IS THE PRESENCE OF TWO VARIABLES ─────────────────────
  *

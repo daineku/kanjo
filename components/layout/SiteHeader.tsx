@@ -2,89 +2,50 @@ import Image from 'next/image'
 import Link from 'next/link'
 
 import { CartLink } from '@/components/store/CartLink'
+import { WORDMARK } from '@/lib/brand'
 import type { SiteSettings } from '@/lib/content/types'
-import { withStoreNav } from '@/lib/store/nav'
+import { siteNav } from '@/lib/store/nav'
 import { storeEnabled } from '@/lib/store/server'
 
-import { NavStrip } from './NavStrip'
+import { HeaderNav } from './HeaderNav'
 
 /**
- * The site header, as an extension of the game's menu.
+ * The site header: the LAPFIRE wordmark and a compact navigation, on every
+ * page.
  *
- * THREE DEPARTURES FROM DAINEKU'S HEADER, EACH FOR A REASON.
+ * A server component. The wordmark and every link are in the initial HTML, so
+ * a crawler sees the navigation and nothing waits for JavaScript. Only the
+ * small HeaderNav is a client component, and only so it can mark the current
+ * page.
  *
- * 1. IT IS A SERVER COMPONENT AND TAKES ITS SETTINGS AS A PROP. Daineku's
- *    `components/Header.tsx` is `'use client'` and fetches
- *    `/api/site-settings` and `/api/brands` from a `useEffect`, so the site
- *    title renders blank on first paint and fills in a moment later, and the
- *    nav is invisible to a crawler. Here the settings come from the content
- *    source on the server, so the header is in the initial HTML — which the
- *    brief requires for the site to be indexable rather than a JS shell. Only
- *    the small NavStrip is a client component, and only so it can read the
- *    pathname; it is still server-rendered.
+ * THE WORDMARK IS THE APPROVED FILE, UNMODIFIED. It is drawn at a fixed
+ * height with `width: auto`, so its proportions are the source's at every
+ * breakpoint. It is white with a black key line: on the site's dark ground it
+ * reads as supplied, with no filter, outline or shadow added here.
  *
- * 2. THERE IS NO HAMBURGER DRAWER. The game's own navigation is a
- *    horizontally-scrolling strip (Components/bottom_navigation_strip.json:
- *    clipped viewport, ~4 items visible at the reference width). That is both
- *    the game's answer and a better one for a phone than a generic drawer, so
- *    the narrow layout keeps the same strip and lets it scroll.
+ * It is not the page's H1. The homepage's H1 is the site's name in text; every
+ * other page's H1 is that page's own title.
  *
- * 3. THE ACTIVE ITEM TAKES THE CANON'S SELECTION TREATMENT — the accent band
- *    and accent left rule, in the site's red — rather than a text-colour swap.
- *
- * The header is laid out by `.k-site-header-bar` in globals.css rather than
- * inline, because on a page that also carries the fixed channel rail the bar
- * has to start BELOW the rail — see "Keeping the hero clear of the rail" —
- * and that clearance is content-dependent, so it has to be a stylesheet rule.
- *
- * The header is deliberately NOT sticky. A translucent bar following the
- * visitor down a dark page is the generic-marketing reflex, and the game's menu
- * does not follow the player around.
+ * On the homepage the bar sits over the photograph (see ".k-header:has" in
+ * production-tuning.css), so it takes no height from the first screen. It is
+ * not sticky.
  */
-
-export function SiteHeader({ settings: base }: { settings: SiteSettings }) {
-  // PARTS (and CART) exist exactly when the store does. See lib/store/nav.ts.
+export function SiteHeader({ settings }: { settings: SiteSettings }) {
   const store = storeEnabled()
-  const settings = withStoreNav(base, store)
   return (
-    <header className="k-site-header">
-      <div className="k-shell k-site-header-bar">
-        <Link
-          href="/"
-          prefetch={false}
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 'var(--k-space-md)',
-            textDecoration: 'none',
-            color: 'var(--k-text-primary)',
-            flex: '0 0 auto',
-          }}
-        >
-          {settings.wordmark ? (
-            <Image
-              src={settings.wordmark.src}
-              alt={settings.wordmark.alt || settings.title}
-              width={settings.wordmark.width}
-              height={settings.wordmark.height}
-              priority
-              style={{ height: 24, width: 'auto' }}
-            />
-          ) : (
-            <span
-              className="k-display"
-              style={{
-                fontSize: 'clamp(18px, 1vw + 14px, 22px)',
-                letterSpacing: '1.8px',
-                lineHeight: 1,
-              }}
-            >
-              {settings.title}
-            </span>
-          )}
+    <header className="k-header" data-store={store || undefined}>
+      <div className="k-shell k-header-bar">
+        <Link href="/" prefetch={false} className="k-header-logo" aria-label={`${WORDMARK.alt} - home`}>
+          <Image
+            src={WORDMARK.src}
+            alt=""
+            width={WORDMARK.width}
+            height={WORDMARK.height}
+            sizes="170px"
+            priority
+          />
         </Link>
-
-        <NavStrip items={settings.nav} />
+        <HeaderNav items={siteNav(settings, store)} />
         {store && <CartLink />}
       </div>
     </header>

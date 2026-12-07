@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Official website for The Kanjo",
+  "description": "LAPFIRE Motorsport website: LAPFIRE Parts and The Kanjo",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
@@ -11,6 +11,7 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "assets:prepare": "node scripts/prepare-brand-assets.mjs",
+    "assets:lapfire": "node scripts/prepare-lapfire-assets.mjs",
     "content:export": "node scripts/export-content.mjs",
     "test:content": "node lib/content/local/parse.test.ts",
     "test:markdown": "node lib/richText.test.ts",
@@ -22,17 +23,15 @@
     "test:youtube": "node lib/youtube/channel.test.ts",
     "test:tiktok": "node lib/tiktok/profile.test.ts && node lib/tiktok/signal.test.ts",
     "test:store": "node lib/store/filter.test.ts && node lib/store/config.test.ts",
-
+    "test:seo": "node lib/seo/domain.test.ts",
     "test:media": "node scripts/validate-media.mjs",
-    "test": "npm run test:content && npm run test:markdown && npm run test:document && npm run test:remote && npm run test:infra && npm run test:media-origin && npm run test:patreon && npm run test:youtube && npm run test:tiktok && npm run test:store && npm run test:media",
+    "test": "npm run test:content && npm run test:markdown && npm run test:document && npm run test:remote && npm run test:infra && npm run test:media-origin && npm run test:patreon && npm run test:youtube && npm run test:tiktok && npm run test:store && npm run test:seo && npm run test:media",
     "check": "npm run typecheck && npm run lint && npm run test && npm run build"
   },
   "dependencies": {
-    "@gsap/react": "^2.1.2",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.116.0",
     "aws4fetch": "^1.0.20",
-    "gsap": "^3.15.0",
     "next": "^15.5.24",
     "react": "19.1.1",
     "react-dom": "19.1.1",

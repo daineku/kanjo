@@ -4,7 +4,7 @@ import { notFound } from 'next/navigation'
 import { Notice, StoreSection, StoreUnavailable } from '@/components/store/StoreChrome'
 import { formatDate } from '@/lib/format'
 import { renderRichText } from '@/lib/richText'
-import { STORE_NAME, storePageMetadata } from '@/lib/seo/store'
+import { storePageMetadata } from '@/lib/seo/store'
 import { getStorePages } from '@/lib/store/client'
 import { loadStorePage } from '@/lib/store/page'
 import { STORE_TITLE } from '@/lib/store/brand'
@@ -46,12 +46,12 @@ export default async function PolicyPage({ params }: Props) {
       id="policy"
       level={1}
       eyebrow={
-        page.effectiveDate ? `EFFECTIVE ${formatDate(page.effectiveDate).toUpperCase()}` : STORE_NAME
+        page.effectiveDate ? `Effective ${formatDate(page.effectiveDate)}` : STORE_TITLE
       }
-      heading={page.title.toUpperCase()}
+      heading={page.title}
     >
       {!page.legalReviewed && (
-        <Notice tone="warning" title="DRAFT - PENDING MERCHANT AND LEGAL REVIEW">
+        <Notice tone="warning" title="Draft - pending merchant and legal review">
           <p>
             This policy has not yet been approved by the merchant and is not a final statement of terms. It may change
             before the store opens for orders.

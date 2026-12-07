@@ -1,140 +1,116 @@
 import Image from 'next/image'
 import Link from 'next/link'
 
+import { GAME_NAME, SITE_DESCRIPTION, SITE_NAME, WORDMARK } from '@/lib/brand'
 import { real } from '@/lib/content/placeholder'
 import type { SiteSettings } from '@/lib/content/types'
-import { withStoreNav } from '@/lib/store/nav'
+import { footerNav } from '@/lib/store/nav'
 import { storeEnabled } from '@/lib/store/server'
 
 /**
- * The footer.
+ * The footer: the wordmark, one sentence, the site's pages and the channels.
  *
- * Same philosophy as the Daineku footer the brief points at: minimal, small
- * type, dynamic site title, dynamic year. The links row is architecturally
- * present and rendered from configuration, so Terms / Privacy / Press Kit can
- * be added later by editing `content/site.json` and nothing else — but nothing
- * is forced into the first visual version, and an empty links array renders no
- * row at all.
+ * NOTHING HERE IS A CLAIM NOBODY MADE. The year and the site's name are a
+ * notice, not a statement about a legal entity. The game's publisher is named
+ * because the content states it, and it is named as the GAME's publisher - the
+ * stored field says who publishes The Kanjo, not who owns this site. No
+ * address, company number or contact detail is printed, because none has been
+ * supplied.
  *
- * The year is computed at render. On a statically prerendered page that means
- * build time, which is what a copyright line wants: no hydration mismatch, no
- * client JavaScript, and it refreshes with the next deploy.
+ * A channel with no URL is absent. The channels in the settings document are
+ * the project's real accounts; one that is configured but empty (a store page
+ * that does not exist yet) draws nothing rather than a dead link.
+ *
+ * The year is computed at render - build time on a prerendered page - so there
+ * is no hydration mismatch and no client JavaScript.
  */
-
-export function SiteFooter({ settings: base }: { settings: SiteSettings }) {
-  const settings = withStoreNav(base, storeEnabled())
+export function SiteFooter({ settings }: { settings: SiteSettings }) {
   const year = new Date().getFullYear()
-  const links = settings.footer.links.filter((link) => link.visible && link.href !== '/updates')
-  const note = real(settings.footer.note)
-
-  // Both halves must be real. A publisher name with no URL is a claim with
-  // nothing behind it, and a URL with no name is not an attribution.
+  const links = footerNav(settings, storeEnabled())
+  const channels = [...settings.social]
+    .filter((link) => link.published !== false && link.url.trim() !== '')
+    .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
   const publisherName = real(settings.publisher?.name)
   const publisherUrl = settings.publisher?.url?.trim()
-  const publisher =
-    publisherName && publisherUrl ? { name: publisherName, url: publisherUrl } : undefined
 
   return (
-    <footer className="k-site-footer">
-      <div className="k-footer-divider" aria-hidden="true">
-        <Image
-          src="/media/brand/divider.png"
-          alt=""
-          width={1254}
-          height={1254}
-          sizes="(max-width: 767px) 96px, 118px"
-        />
-      </div>
-      <div
-        className="k-shell"
-        style={{
-          display: 'flex',
-          flexWrap: 'wrap',
-          alignItems: 'baseline',
-          justifyContent: 'space-between',
-          gap: 'var(--k-space-lg)',
-        }}
-      >
-        <div>
-          {/* No © glyph. Iceland has U+00A9 but draws it as a hollow square,
-              which renders as tofu at 14px; "(C)" is uglier still. The year and
-              the holder are what the notice needs. */}
-          <p className="k-small" style={{ color: 'var(--k-text-secondary)' }}>
-            {year} {settings.title}
-          </p>
-
-          {/*
-            THE PUBLISHER, AS A LINK.
-
-            The same identity that becomes the `publisher` node in the page's
-            JSON-LD (lib/seo/structuredData.tsx), read from the same content
-            field — so what a visitor is told and what a crawler is told cannot
-            drift apart. It says who publishes the game and nothing more: no
-            legal entity, no address, no relationship nobody stated.
-          */}
-          {publisher && (
-            <p className="k-small" style={{ marginTop: 'var(--k-space-sm)', margin: 0 }}>
-              <span style={{ color: 'var(--k-text-tertiary)' }}>PUBLISHED BY </span>
-              <a
-                className="k-publisher-link"
-                href={publisher.url}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                {publisher.name}
-              </a>
-            </p>
-          )}
-          {note && (
-            <p
-              className="k-small"
-              style={{ color: 'var(--k-text-tertiary)', marginTop: 'var(--k-space-sm)' }}
-            >
-              {note}
-            </p>
-          )}
+    <footer className="k-footer">
+      <div className="k-shell k-footer-grid">
+        <div className="k-footer-brand">
+          <Image
+            className="k-footer-logo"
+            src={WORDMARK.src}
+            alt={WORDMARK.alt}
+            width={WORDMARK.width}
+            height={WORDMARK.height}
+            sizes="190px"
+          />
+          <p className="k-footer-about">{SITE_DESCRIPTION}</p>
         </div>
 
-        {links.length > 0 && (
-          <nav aria-label="Footer">
-            <ul
-              style={{
-                listStyle: 'none',
-                margin: 0,
-                padding: 0,
-                display: 'flex',
-                flexWrap: 'wrap',
-                gap: 'var(--k-space-lg)',
-              }}
-            >
-              {links.map((link) => (
-                <li key={`${link.label}-${link.href}`}>
-                  {link.external ? (
-                    <a
-                      className="k-small"
-                      href={link.href}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      style={{ color: 'var(--k-text-secondary)', textDecoration: 'none' }}
-                    >
-                      {link.label}
-                    </a>
-                  ) : (
-                    <Link
-                      className="k-small"
-                      href={link.href}
-                      prefetch={false}
-                      style={{ color: 'var(--k-text-secondary)', textDecoration: 'none' }}
-                    >
-                      {link.label}
-                    </Link>
-                  )}
+        <nav aria-label="Footer">
+          <p className="k-eyebrow k-footer-heading">Site</p>
+          <ul className="k-footer-links">
+            {links.map((link) => (
+              <li key={`${link.label}-${link.href}`}>
+                {link.external ? (
+                  <a href={link.href} target="_blank" rel="noopener noreferrer">
+                    {link.label}
+                  </a>
+                ) : (
+                  <Link href={link.href} prefetch={false}>
+                    {link.label}
+                  </Link>
+                )}
+              </li>
+            ))}
+          </ul>
+        </nav>
+
+        {channels.length > 0 && (
+          <nav aria-label="Channels">
+            <p className="k-eyebrow k-footer-heading">Follow</p>
+            <ul className="k-footer-links">
+              {channels.map((link) => (
+                <li key={link.id}>
+                  <a href={link.url} target="_blank" rel="noopener noreferrer">
+                    {channelLabel(link.label)}
+                  </a>
                 </li>
               ))}
             </ul>
           </nav>
         )}
       </div>
+
+      <div className="k-shell">
+        <div className="k-footer-legal">
+          <p>
+            {year} {SITE_NAME}
+          </p>
+          {publisherName && publisherUrl && (
+            <p>
+              {GAME_NAME} is published by{' '}
+              <a className="k-publisher-link" href={publisherUrl} target="_blank" rel="noopener noreferrer">
+                {publisherName}
+              </a>
+            </p>
+          )}
+        </div>
+      </div>
     </footer>
   )
+}
+
+const CHANNEL_NAMES: Record<string, string> = {
+  TIKTOK: 'TikTok',
+  YOUTUBE: 'YouTube',
+  PATREON: 'Patreon',
+  INSTAGRAM: 'Instagram',
+  DISCORD: 'Discord',
+  STEAM: 'Steam',
+}
+
+function channelLabel(label: string): string {
+  return CHANNEL_NAMES[label.trim().toUpperCase()] ?? label
 }

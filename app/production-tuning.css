@@ -1,73 +1,296 @@
 /*
- * Production landing tuning.
+ * LAPFIRE Motorsport - layout and components.
  *
- * The game UI canon remains the visual source, but the live landing page needs
- * web-scale typography, tighter vertical rhythm and restrained brand ornaments.
- * These overrides intentionally sit after globals.css so the underlying canon
- * stays intact and the production corrections remain easy to audit.
+ * globals.css holds the tokens, the type roles and the primitives. This sheet
+ * holds everything built from them: the header and footer, the homepage, the
+ * game's page, the reading pages and the shared buttons. It is loaded after
+ * globals.css by the root layout and is the second half of ONE system - it
+ * defines no colour of its own and reads every value from the tokens.
+ *
+ * The rules:
+ *   - black, white and neutral grey for the interface; photographs keep their
+ *     own colour and are never filtered
+ *   - square corners, hairline borders, no shadows, no gradients except the
+ *     one scrim that keeps text legible over the hero photograph
+ *   - left-aligned editorial layouts; uppercase is for short labels only
+ *   - no entrance animation: the server-rendered page is the first frame
  */
 
-:root {
-  --k-content: 1180px;
-  --k-content-wide: 1320px;
+/* ---------------------------------------------------------------------------
+   Type
+   --------------------------------------------------------------------------- */
+
+body {
+  font-size: var(--k-body-size);
+  line-height: 1.6;
 }
 
-/* -------------------------------------------------------------------------
-   Type hierarchy
-   ------------------------------------------------------------------------- */
-
 .k-body {
-  font-size: clamp(17px, 0.45vw + 15.5px, 20px);
-  line-height: 1.62;
+  font-size: clamp(15px, 0.2vw + 14.4px, 17px);
+  line-height: 1.65;
 }
 
 .k-small {
-  font-size: clamp(13px, 0.18vw + 12.3px, 15px);
-  line-height: 1.35;
+  font-size: 12px;
+  line-height: 1.4;
+  font-weight: 500;
 }
 
-.k-nav-title {
-  font-size: clamp(19px, 0.75vw + 16px, 27px);
-  line-height: 1.16;
+.k-eyebrow {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+  letter-spacing: var(--k-small-tracking);
+  text-transform: uppercase;
+  color: var(--k-text-secondary);
+}
+
+.k-hero-title {
+  font-size: clamp(40px, 4.6vw + 18px, 84px);
+  line-height: 0.94;
+  letter-spacing: 0;
 }
 
 .k-section-title {
-  font-size: clamp(34px, 2vw + 23px, 54px);
-  line-height: 1;
+  font-size: clamp(28px, 1.6vw + 20px, 44px);
+  line-height: 1.02;
+  white-space: pre-line;
 }
 
 .k-item-title {
-  font-size: clamp(17px, 0.35vw + 15.7px, 20px);
+  font-size: clamp(17px, 0.3vw + 16px, 20px);
+  line-height: 1.2;
 }
 
+.k-nav-title {
+  font-size: clamp(18px, 0.5vw + 16px, 22px);
+  line-height: 1.15;
+}
+
+.k-nav-subtitle {
+  text-transform: none;
+  line-height: 1.45;
+}
+
+.k-action {
+  letter-spacing: 0.04em;
+}
+
+/* ---------------------------------------------------------------------------
+   Buttons - one primary, one secondary, used everywhere
+   --------------------------------------------------------------------------- */
+
+.k-button,
 .k-link-action {
-  font-size: clamp(16px, 0.28vw + 14.8px, 19px);
-  line-height: 1.25;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5em;
+  min-height: var(--k-touch-target-min);
+  padding: 0 22px;
+  border: 1px solid var(--k-accent);
+  background: var(--k-accent);
+  color: var(--k-on-accent);
+  font-family: var(--k-font-display);
+  font-weight: 800;
+  font-size: 16px;
+  line-height: 1;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background-color var(--k-motion-focus) var(--k-ease-out),
+    border-color var(--k-motion-focus) var(--k-ease-out),
+    color var(--k-motion-focus) var(--k-ease-out);
 }
 
-/* -------------------------------------------------------------------------
-   Base layout / landing-page rhythm
-   ------------------------------------------------------------------------- */
+.k-button:hover,
+.k-button:focus-visible {
+  background: var(--k-accent-deep);
+  border-color: var(--k-accent-deep);
+  color: var(--k-on-accent);
+}
+
+/* The secondary action: transparent, neutral border. `.k-link-action` is the
+   site's existing text action and takes this treatment everywhere it appears. */
+.k-button--ghost,
+.k-link-action {
+  background: transparent;
+  border-color: var(--k-divider-strong);
+  color: var(--k-text-primary);
+}
+
+.k-button--ghost:hover,
+.k-button--ghost:focus-visible,
+.k-link-action:hover,
+.k-link-action:focus-visible {
+  background: var(--k-elevated);
+  border-color: var(--k-text-secondary);
+  color: var(--k-text-primary);
+}
+
+.k-link-action.k-small {
+  font-size: 14px;
+}
+
+/* ---------------------------------------------------------------------------
+   Header
+   --------------------------------------------------------------------------- */
+
+.k-header {
+  position: relative;
+  z-index: 20;
+  background: var(--k-background);
+  border-bottom: 1px solid var(--k-divider);
+}
+
+.k-header-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px 28px;
+  min-height: 60px;
+}
+
+.k-header-logo {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  min-height: var(--k-touch-target-min);
+  margin-right: auto;
+}
+
+/* The wordmark keeps its own proportions: only the height is set. */
+.k-header-logo img {
+  display: block;
+  width: auto;
+  height: 20px;
+}
+
+.k-header-nav ul {
+  display: flex;
+  align-items: center;
+  gap: 4px 24px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.k-header-nav a,
+.k-store-cartlink {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--k-touch-target-min);
+  color: var(--k-text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: color var(--k-motion-focus) var(--k-ease-out);
+}
+
+.k-header-nav a:hover,
+.k-header-nav a:focus-visible,
+.k-header-nav a[aria-current='page'],
+.k-store-cartlink:hover,
+.k-store-cartlink:focus-visible {
+  color: var(--k-text-primary);
+}
+
+.k-header-nav a[aria-current='page'] {
+  box-shadow: inset 0 -2px 0 var(--k-accent);
+}
+
+/* Over the homepage's photograph the bar is transparent and sits on a scrim of
+   its own, so it costs the first screen no height. */
+.k-header:has(+ #main > .k-hero[data-media='true']) {
+  position: absolute;
+  inset: 0 0 auto 0;
+  background: linear-gradient(to bottom, rgb(9 9 9 / 0.72), rgb(9 9 9 / 0));
+  border-bottom: 0;
+}
+
+.k-header:has(+ #main > .k-hero[data-media='true']) .k-header-nav a,
+.k-header:has(+ #main > .k-hero[data-media='true']) .k-store-cartlink {
+  color: var(--k-text-primary);
+}
+
+@media (max-width: 599px) {
+  .k-header-bar {
+    flex-wrap: wrap;
+    gap: 0 18px;
+    min-height: 52px;
+  }
+
+  .k-header-logo img {
+    height: 17px;
+  }
+
+  .k-header-nav ul {
+    gap: 0 18px;
+  }
+
+  /* With the store on there are four destinations, which do not fit beside
+     the wordmark at 360px. The navigation takes a second, shorter row; the
+     wordmark and the cart keep the first. */
+  .k-header[data-store='true'] .k-store-cartlink {
+    order: 2;
+  }
+
+  .k-header[data-store='true'] .k-header-nav {
+    order: 3;
+    flex: 1 0 100%;
+    border-top: 1px solid var(--k-divider);
+  }
+
+  .k-header[data-store='true'] .k-header-nav ul {
+    justify-content: space-between;
+  }
+
+  .k-header[data-store='true'] .k-header-nav a {
+    min-height: 40px;
+  }
+
+  .k-header:has(+ #main > .k-hero[data-media='true']) .k-header-nav {
+    border-top-color: rgb(245 245 245 / 0.18);
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   Sections
+   --------------------------------------------------------------------------- */
 
 .k-section {
-  padding-block: clamp(44px, 4.2vw, 76px);
+  padding-block: clamp(48px, 5.5vw, 88px);
 }
 
 .k-section + .k-section > .k-shell::before,
 .k-section-divider > .k-shell::before {
-  margin-bottom: clamp(28px, 3vw, 52px);
+  margin-bottom: clamp(48px, 5.5vw, 88px);
+  margin-top: calc(-1 * clamp(48px, 5.5vw, 88px));
 }
 
-.k-section header[style] {
-  margin-bottom: clamp(22px, 2.4vw, 36px) !important;
+.k-section-head {
+  margin-bottom: clamp(24px, 2.6vw, 40px);
 }
 
-/* Reading blocks are always centred as objects. Long prose remains left aligned
-   so the page gets symmetry without turning paragraphs into poster copy. */
+.k-section-head .k-section-title {
+  margin-top: 10px;
+}
+
+.k-section-head .k-body {
+  margin: 14px 0 0;
+  max-width: 62ch;
+  color: var(--k-text-secondary);
+}
+
 .k-reading {
   width: 100%;
   max-width: var(--k-content);
-  margin-inline: auto;
+  margin-inline: 0;
 }
 
 .k-prose {
@@ -82,713 +305,419 @@
   margin-bottom: 0;
 }
 
-#game .k-prose {
-  margin-inline: auto;
+.k-shell {
+  padding-inline: clamp(18px, 3.4vw, 48px);
 }
 
-#game header,
-#tiktok header,
-#devlog header {
-  text-align: center;
+/* The old registration-corner and ornament language is retired. The elements
+   may still be emitted by stored content; they draw nothing. */
+.k-ornament,
+.k-frame::before,
+.k-frame::after,
+.k-frame > .k-frame-corners::before,
+.k-frame > .k-frame-corners::after,
+.k-plate-corners::before,
+.k-plate-corners::after,
+.k-plate-corners > i::before,
+.k-plate-corners > i::after {
+  display: none;
 }
 
-#game header .k-body,
-#tiktok header .k-body,
-#devlog header .k-body {
-  margin-inline: auto;
+/* ---------------------------------------------------------------------------
+   Cards and rows built on the shared panel primitive
+   --------------------------------------------------------------------------- */
+
+.k-wedge {
+  background: transparent;
+  border: 1px solid var(--k-divider);
+  transition:
+    border-color var(--k-motion-focus) var(--k-ease-out),
+    background-color var(--k-motion-focus) var(--k-ease-out);
 }
 
-/* -------------------------------------------------------------------------
-   Brand ornaments are punctuation, not content blocks
-   ------------------------------------------------------------------------- */
-
-.k-ornament {
-  display: flex;
-  justify-content: center;
-  width: 100%;
-  margin-bottom: clamp(14px, 1.6vw, 22px);
+.k-wedge::before,
+.k-wedge::after {
+  content: none;
 }
 
-.k-ornament--divider img {
-  width: min(360px, 52vw);
-  opacity: 0.78;
+.k-wedge:hover,
+.k-wedge:focus-visible,
+.k-wedge[data-selected='true'] {
+  background: var(--k-surface);
+  border-color: var(--k-divider-strong);
 }
 
-.k-ornament--badge img {
-  width: min(300px, 44vw);
-  opacity: 0.9;
+.k-wedge-band {
+  min-height: 0;
+  padding: 18px 20px 0;
 }
 
-/* -------------------------------------------------------------------------
-   Hero
-   ------------------------------------------------------------------------- */
+.k-wedge-band:only-child {
+  padding-bottom: 18px;
+}
+
+.k-wedge-body {
+  display: block;
+  padding: 6px 20px 20px;
+}
+
+.k-wedge--card {
+  min-height: 0;
+}
+
+.k-wedge--card .k-wedge-band > .k-nav-title,
+.k-wedge .k-wedge-band > .k-nav-title {
+  white-space: normal;
+}
+
+.k-spine {
+  border-left: 1px solid var(--k-divider-strong);
+}
+
+.k-rt-list li::before {
+  height: 1px;
+  background: var(--k-text-tertiary);
+}
+
+.k-rt-quote {
+  border-left: 2px solid var(--k-divider-strong);
+}
+
+.k-prose a,
+.k-publisher-link {
+  color: var(--k-text-primary);
+  text-decoration: underline;
+  text-decoration-color: var(--k-text-tertiary);
+  text-underline-offset: 3px;
+}
+
+.k-prose a:hover,
+.k-publisher-link:hover,
+.k-publisher-link:focus-visible {
+  color: var(--k-accent-bright);
+  text-decoration-color: currentColor;
+}
+
+.k-back-link:hover,
+.k-back-link:focus-visible {
+  color: var(--k-text-primary);
+}
+
+/* ---------------------------------------------------------------------------
+   Homepage hero - the photograph, then what LAPFIRE is
+   --------------------------------------------------------------------------- */
 
 .k-hero {
-  min-height: clamp(620px, 78svh, 900px);
+  border-bottom: 1px solid var(--k-divider);
+}
+
+.k-hero[data-media='true'] {
+  min-height: min(clamp(540px, 86svh, 860px), 100svh);
+}
+
+.k-hero-treatment[data-mode='dim'],
+.k-hero-treatment[data-mode='strong_dim'] {
+  /* The one gradient on the site: a scrim under the text, so white copy holds
+     4.5:1 over any frame of the photograph. The upper two thirds of the image
+     are left as shot. */
+  background: linear-gradient(to bottom, rgb(9 9 9 / 0) 34%, rgb(9 9 9 / 0.62) 68%, rgb(9 9 9 / 0.94) 100%);
 }
 
 .k-hero-ui {
-  padding-block: clamp(44px, 5vw, 80px);
+  padding-block: clamp(32px, 4vw, 64px);
 }
 
-.k-hero-ui .k-shell > div {
-  margin-inline: auto;
-  text-align: center;
+.k-hero-copy {
+  max-width: 720px;
 }
 
-.k-hero-status {
-  margin-inline: auto;
+.k-hero-intro {
+  margin: clamp(14px, 1.6vw, 22px) 0 0;
+  max-width: 54ch;
+  font-size: clamp(16px, 0.5vw + 14.4px, 20px);
+  line-height: 1.5;
+  color: var(--k-text-primary);
 }
 
-.k-hero-logo {
-  display: block;
-  width: min(620px, 62vw);
-  height: auto;
-  margin-inline: auto;
+.k-hero-cta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: clamp(20px, 2.4vw, 32px) 0 0;
+  padding: 0;
+  list-style: none;
 }
 
-.k-hero .k-body {
-  font-size: clamp(18px, 0.42vw + 16.4px, 21px);
-  line-height: 1.58;
-  max-width: 48ch !important;
-  margin-inline: auto;
+/* Phone: the same composition as the desktop - the footage fills the first
+   screen and the name, the sentence and the action sit over its lower part on
+   the scrim. Exactly one small viewport height, so the browser's own chrome
+   never pushes the copy off screen. */
+@media (max-width: 767px) {
+  .k-hero[data-media='true'] {
+    min-height: 100vh;
+    min-height: 100svh;
+  }
+
+  .k-hero-treatment[data-mode='dim'],
+  .k-hero-treatment[data-mode='strong_dim'] {
+    background: linear-gradient(to bottom, rgb(9 9 9 / 0) 40%, rgb(9 9 9 / 0.7) 66%, rgb(9 9 9 / 0.96) 100%);
+  }
+
+  .k-hero-ui {
+    padding-block: 24px 28px;
+  }
+
+  .k-hero-cta > li {
+    flex: 1 1 100%;
+  }
+
+  .k-hero-cta .k-button {
+    width: 100%;
+  }
+
+  #main {
+    overflow-x: clip;
+  }
 }
 
-/* -------------------------------------------------------------------------
-   Patreon / development log
-   ------------------------------------------------------------------------- */
+/* ---------------------------------------------------------------------------
+   Homepage: the store entry and the game block
+   --------------------------------------------------------------------------- */
 
-#devlog .k-reading {
-  max-width: var(--k-content);
-}
-
-.k-patreon-fallback {
+.k-entry {
   display: grid;
-  justify-items: center;
-  gap: clamp(18px, 2vw, 26px);
-  width: min(100%, 760px);
-  margin-inline: auto;
-  padding: clamp(24px, 2.8vw, 36px);
-  text-align: center;
-  border: var(--k-thin-width) solid var(--k-divider);
-  border-top: var(--k-divider-width) solid var(--k-accent);
-  background:
-    linear-gradient(180deg, var(--k-accent-tint), transparent 62%),
-    rgb(255 255 255 / 0.015);
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 24px 48px;
 }
 
-.k-patreon-fallback-copy {
-  margin: 0;
+.k-entry .k-body {
+  margin: 14px 0 0;
   max-width: 58ch;
-  color: var(--k-text-primary) !important;
+  color: var(--k-text-secondary);
 }
 
-.k-patreon-cta-row {
-  margin: 0;
-  text-align: center;
+@media (max-width: 767px) {
+  .k-entry {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+  }
 }
 
-.k-patreon-cta-row--footer {
-  margin-top: clamp(28px, 3vw, 44px);
+.k-game {
+  display: grid;
+  grid-template-columns: minmax(0, 200px) minmax(0, 1fr);
+  align-items: start;
+  gap: 28px clamp(32px, 5vw, 80px);
 }
+
+.k-game-mark {
+  display: block;
+  width: 100%;
+  max-width: 200px;
+  height: auto;
+}
+
+.k-game-status {
+  display: inline-block;
+  margin: 0 0 12px;
+  padding: 4px 10px;
+  border: 1px solid var(--k-divider-strong);
+}
+
+.k-game-tagline {
+  margin: 10px 0 0;
+  color: var(--k-text-secondary);
+}
+
+.k-game-copy {
+  margin: 18px 0 0;
+  max-width: 62ch;
+  white-space: pre-line;
+  color: var(--k-text-secondary);
+}
+
+.k-game-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 26px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+@media (max-width: 767px) {
+  .k-game {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .k-game-mark {
+    max-width: 96px;
+  }
+}
+
+/* The game page's opening block uses the same grid, one size up. */
+.k-game--page {
+  grid-template-columns: minmax(0, 240px) minmax(0, 1fr);
+}
+
+.k-game--page .k-game-mark {
+  max-width: 240px;
+}
+
+@media (max-width: 767px) {
+  .k-game--page {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .k-game--page .k-game-mark {
+    max-width: 120px;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   Media blocks
+   --------------------------------------------------------------------------- */
+
+.k-intro-block {
+  margin-top: clamp(24px, 3vw, 40px);
+}
+
+.k-intro-block--video {
+  max-width: 1080px;
+  margin: 0 0 clamp(24px, 2.6vw, 36px);
+}
+
+.k-intro-block-title {
+  margin: 12px 0 0;
+}
+
+/* TikTok's creator card is the provider's own surface, left as supplied. */
+.k-tiktok {
+  text-align: left;
+}
+
+.k-tiktok[data-state='live'] .k-tiktok-provider {
+  margin-inline: 0;
+}
+
+.k-tiktok-link {
+  font-size: 18px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.k-tiktok-link-label {
+  text-decoration-color: var(--k-text-tertiary);
+  text-decoration-thickness: 1px;
+}
+
+.k-tiktok-link-arrow,
+.k-tiktok-link:hover,
+.k-tiktok-link:focus-visible {
+  color: var(--k-text-primary);
+}
+
+.k-tiktok-link:focus-visible {
+  outline-color: var(--k-accent-bright);
+}
+
+/* ---------------------------------------------------------------------------
+   Development log (Patreon) and article rows
+   --------------------------------------------------------------------------- */
 
 .k-post-list {
-  list-style: none;
-  width: min(100%, 900px);
-  margin: 0 auto;
-  padding: 0;
   display: grid;
-  gap: 12px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--k-divider);
+  border-left: 1px solid var(--k-divider);
 }
 
 .k-post-list > li {
+  display: flex;
   min-width: 0;
   margin: 0;
+}
+
+.k-post-list > li:last-child .k-post-row {
+  border-bottom: 1px solid var(--k-divider);
 }
 
 .k-post-row {
   display: grid;
-  grid-template-columns: minmax(118px, 150px) minmax(0, 1fr) auto;
-  grid-template-areas:
-    'meta title action'
-    'meta excerpt action';
-  column-gap: clamp(18px, 2.2vw, 30px);
-  row-gap: 8px;
-  align-items: start;
-  min-width: 0;
+  width: 100%;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto 1fr auto;
+  gap: 12px;
+  align-content: start;
   padding: clamp(20px, 2vw, 28px);
+  border: 0;
+  border-right: 1px solid var(--k-divider);
+  border-bottom: 1px solid var(--k-divider);
+  background: transparent;
   color: var(--k-text-primary);
   text-decoration: none;
-  border: var(--k-thin-width) solid var(--k-divider);
-  border-left: var(--k-divider-width) solid var(--k-divider);
-  background: rgb(255 255 255 / 0.012);
-  transition:
-    border-color 160ms ease,
-    background-color 160ms ease,
-    transform 160ms ease;
+  transition: background-color var(--k-motion-focus) var(--k-ease-out);
 }
 
-.k-post-row[data-locked='true'] {
-  background:
-    linear-gradient(90deg, var(--k-accent-tint), transparent 48%),
-    rgb(255 255 255 / 0.012);
-}
-
-.k-post-meta {
-  grid-area: meta;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 10px;
-  color: var(--k-text-tertiary);
-}
-
-.k-post-title {
-  grid-area: title;
-  min-width: 0;
-  color: var(--k-text-primary);
-}
-
-.k-post-excerpt {
-  grid-area: excerpt;
-  max-width: 62ch;
-  color: var(--k-text-secondary);
-}
-
-.k-post-action {
-  grid-area: action;
-  align-self: center;
-  white-space: nowrap;
-  color: var(--k-accent-bright);
-}
-
-.k-post-lock {
-  display: inline-flex;
-  align-items: center;
-  min-height: 24px;
-  padding: 3px 8px;
-  color: var(--k-accent-bright);
-  border: var(--k-thin-width) solid color-mix(in srgb, var(--k-accent) 58%, transparent);
-  background: var(--k-accent-tint);
+.k-post-row:hover,
+.k-post-row:focus-visible {
+  background: var(--k-surface);
 }
 
 .k-post-row:focus-visible {
   outline: 2px solid var(--k-accent-bright);
-  outline-offset: 3px;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .k-post-row:hover {
-    border-color: color-mix(in srgb, var(--k-accent) 48%, var(--k-divider));
-    border-left-color: var(--k-accent);
-    background-color: rgb(255 255 255 / 0.025);
-    transform: translateY(-1px);
-  }
-}
-
-/* -------------------------------------------------------------------------
-   Footer
-   ------------------------------------------------------------------------- */
-
-#app-root > footer .k-shell {
-  justify-content: center !important;
-  text-align: center;
-}
-
-.k-footer-mark {
-  display: block;
-  margin-inline: auto;
-}
-
-#app-root > footer nav {
-  width: 100%;
-}
-
-#app-root > footer nav ul {
-  justify-content: center;
-}
-
-/* -------------------------------------------------------------------------
-   Tablet
-   ------------------------------------------------------------------------- */
-
-@media (max-width: 1024px) {
-  :root {
-    --k-content: 820px;
-  }
-
-  .k-section {
-    padding-block: clamp(42px, 5.5vw, 64px);
-  }
-
-  .k-hero {
-    min-height: clamp(580px, 74svh, 760px);
-  }
-
-  .k-hero-logo {
-    width: min(600px, 72vw);
-  }
-
-  .k-post-row {
-    grid-template-columns: 118px minmax(0, 1fr);
-    grid-template-areas:
-      'meta title'
-      'meta excerpt'
-      'meta action';
-  }
-
-  .k-post-action {
-    justify-self: start;
-    margin-top: 4px;
-  }
-}
-
-/* -------------------------------------------------------------------------
-   Phone
-   ------------------------------------------------------------------------- */
-
-@media (max-width: 767px) {
-  :root {
-    --k-content: 100%;
-  }
-
-  .k-shell {
-    padding-inline: clamp(18px, 5vw, 24px);
-  }
-
-  .k-body {
-    font-size: 17px;
-    line-height: 1.58;
-  }
-
-  .k-small {
-    font-size: 13px;
-  }
-
-  .k-section-title {
-    font-size: clamp(31px, 9vw, 42px);
-  }
-
-  .k-section {
-    padding-block: clamp(36px, 10vw, 54px);
-  }
-
-  .k-section + .k-section > .k-shell::before,
-  .k-section-divider > .k-shell::before {
-    margin-bottom: clamp(24px, 7vw, 36px);
-  }
-
-  .k-section header[style] {
-    margin-bottom: clamp(20px, 6vw, 28px) !important;
-  }
-
-  .k-ornament {
-    margin-bottom: 14px;
-  }
-
-  .k-ornament--divider img {
-    width: min(240px, 64vw);
-  }
-
-  .k-ornament--badge img {
-    width: min(220px, 58vw);
-  }
-
-  .k-hero {
-    min-height: 74svh;
-    padding-block: 0;
-  }
-
-  .k-hero-ui {
-    padding-top: max(84px, var(--k-social-lane, 0px));
-    padding-bottom: clamp(32px, 9vw, 52px);
-  }
-
-  .k-hero-logo {
-    width: min(86vw, 500px);
-  }
-
-  .k-hero .k-body {
-    font-size: 17px;
-    line-height: 1.55;
-    max-width: 32ch !important;
-  }
-
-  .k-patreon-fallback {
-    gap: 18px;
-    padding: 22px 18px;
-  }
-
-  .k-post-list {
-    gap: 10px;
-  }
-
-  .k-post-row {
-    grid-template-columns: 1fr;
-    grid-template-areas:
-      'meta'
-      'title'
-      'excerpt'
-      'action';
-    gap: 10px;
-    padding: 18px;
-  }
-
-  .k-post-meta {
-    flex-direction: row;
-    align-items: center;
-    flex-wrap: wrap;
-  }
-
-  .k-post-action {
-    margin-top: 4px;
-  }
-
-  #app-root > footer .k-shell {
-    flex-direction: column;
-    align-items: center !important;
-  }
-}
-
-
-/* 2026-09-18 — premium white production system
-   The hero remains untouched. Everything after it becomes a clean white
-   editorial surface so TikTok's official light embed no longer looks like an
-   accidental exception. Red stays the single accent. */
-
-#main > .k-section,
-.k-site-footer {
-  --k-background: #ffffff;
-  --k-panel: #f4f4f2;
-  --k-panel-selected: #ececea;
-  --k-surface-panel: #f7f7f5;
-  --k-text-primary: #09090b;
-  --k-text-secondary: rgb(9 9 11 / 0.66);
-  /* Contrast on white (WCAG 2.1 AA, 4.5:1). The accent red and the tertiary
-     grey were both chosen against the black ground, and on white they measured
-     3.81:1 and 3.27:1 for 13px labels. On this surface only:
-       - the accent is the same hue one step deeper (5.27:1 on white, 4.71:1 on
-         the red-tint panel), which also brings white-on-red fills to 5.27:1;
-       - tertiary text goes from 46% to 58% ink (5.0:1).
-     The hero and every dark surface keep the original values. */
-  --k-accent: #c93232;
-  --k-text-tertiary: rgb(9 9 11 / 0.58);
-  --k-text-disabled: rgb(9 9 11 / 0.28);
-  --k-divider: rgb(9 9 11 / 0.14);
-  --k-accent-tint: rgb(232 74 74 / 0.09);
-  color: var(--k-text-primary);
-  background: #fff;
-}
-
-#main > .k-section {
-  position: relative;
-  padding-block: clamp(54px, 5.2vw, 88px);
-}
-
-/* One separator language only: the owner's micro-mark. Disable the legacy
-   full-width rules and section-specific ornament graphics. */
-.k-section + .k-section > .k-shell::before,
-.k-section-divider > .k-shell::before {
-  display: none !important;
-}
-
-.k-brand-separator {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  width: 100%;
-  margin: 0 auto clamp(30px, 3.2vw, 48px);
-}
-
-.k-brand-separator img {
-  display: block;
-  width: min(210px, 34vw);
-  height: auto;
-  object-fit: contain;
-}
-
-.k-ornament {
-  display: none !important;
-}
-
-.k-reading {
-  width: 100%;
-  max-width: var(--k-content);
-  margin-inline: auto;
-}
-
-.k-prose {
-  max-width: 68ch;
-}
-
-#game .k-prose {
-  width: min(100%, 780px);
-  margin-inline: auto;
-}
-
-#game header,
-#tiktok header,
-#devlog header {
-  width: min(100%, 880px);
-  margin-inline: auto;
-  text-align: center;
-}
-
-#game header .k-body,
-#tiktok header .k-body,
-#devlog header .k-body {
-  margin-inline: auto;
-}
-
-/* Vertical channel menu on desktop AND mobile. It remains a menu, not a row of
-   social buttons. */
-.k-social-cluster ul {
-  flex-direction: column !important;
-  flex-wrap: nowrap !important;
-  align-items: flex-start;
-}
-
-@media (max-width: 767px) {
-  .k-social-cluster {
-    position: absolute;
-    top: max(var(--k-space-md), env(safe-area-inset-top));
-    left: max(var(--k-space-md), env(safe-area-inset-left));
-    right: auto;
-  }
-
-  .k-social-cluster ul {
-    gap: 2px;
-  }
-
-  .k-social-link {
-    min-height: 38px;
-    padding: 5px 10px;
-  }
-
-  /* The reading-page and store header starts below the rail. globals.css still
-     sizes the phone lane for the single horizontal row the rail used to be;
-     now that it is a column (38px rows, 2px gaps) that lane ends above the
-     rail's last link, and the wordmark sat underneath it. Scoped to the header
-     bar so the homepage hero, which reads the same lane, does not move. */
-  #app-root[data-social-cluster='true'] .k-site-header-bar {
-    padding-top: calc(
-      max(var(--k-space-md), env(safe-area-inset-top)) + var(--k-social-count, 0) * 40px +
-        var(--k-space-sm, 8px)
-    );
-  }
-}
-
-/* CTA buttons use the supplied section-badge artwork as their plate. No generic
-   rule, pill or bordered rectangle competes with the brand shape.
-
-   The plate is a 760px WebP derivative of the 2042px master (552 KB -> 11 KB):
-   the button is at most 228 CSS px wide, so 760px covers a 3x screen. A CSS
-   background is fetched as soon as its element is laid out, below the fold or
-   not, so the full master was competing with the hero on every first load. */
-.k-link-action {
-  position: relative;
-  display: inline-grid;
-  place-items: center;
-  min-width: clamp(150px, 18vw, 228px);
-  min-height: 44px;
-  padding: 10px 30px;
-  border: 0 !important;
-  color: #fff !important;
-  text-align: center;
-  text-decoration: none;
-  background:
-    url('/media/brand/section-badge-plate.webp') center / 100% 100% no-repeat;
-  transition:
-    transform 150ms var(--k-ease-out),
-    filter 150ms var(--k-ease-out);
-}
-
-.k-link-action:hover,
-.k-link-action:focus-visible {
-  color: #fff !important;
-  transform: translateY(-1px);
-  filter: brightness(1.08);
-}
-
-.k-link-action:focus-visible {
-  outline: 2px solid var(--k-accent);
-  outline-offset: 4px;
-}
-
-/* TikTok: the official embed is allowed to be the width of the content column.
-   There is no site-authored black stage, card or frame around it. */
-#tiktok > .k-shell > div {
-  width: 100%;
-  max-width: min(1180px, 100%);
-  margin-inline: auto;
-}
-
-/* Patreon: API data is our own presentation surface, so use a balanced editorial
-   grid. Paid and free previews intentionally share one visual treatment. */
-#game > .k-shell > div:last-child,
-#watch > .k-shell > div:last-child,
-#tiktok > .k-shell > div:last-child,
-#devlog > .k-shell > div:last-child {
-  width: 100%;
-  max-width: min(100%, 1180px);
-  margin-inline: auto;
-}
-
-#devlog .k-reading {
-  max-width: min(100%, 1180px);
-}
-
-.k-patreon-fallback {
-  display: grid;
-  justify-items: center;
-  gap: clamp(18px, 2vw, 26px);
-  width: min(100%, 780px);
-  margin-inline: auto;
-  padding: clamp(26px, 3vw, 38px);
-  text-align: center;
-  border: 0;
-  background: #f7f7f5;
-}
-
-.k-patreon-fallback-copy {
-  margin: 0;
-  max-width: 58ch;
-  color: var(--k-text-primary) !important;
-}
-
-.k-patreon-cta-row {
-  margin: 0;
-  text-align: center;
-}
-
-.k-post-list {
-  list-style: none;
-  width: 100%;
-  margin: 0 auto;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: clamp(14px, 1.6vw, 20px);
-}
-
-.k-post-list > li {
-  display: flex;
-  min-width: 0;
-  margin: 0;
-}
-
-.k-post-row {
-  display: grid;
-  width: 100%;
-  height: 100%;
-  grid-template-columns: 1fr;
-  grid-template-areas:
-    'meta'
-    'title'
-    'excerpt'
-    'action';
-  grid-template-rows: auto auto 1fr auto;
-  gap: 12px;
-  align-items: start;
-  padding: clamp(22px, 2vw, 30px);
-  color: var(--k-text-primary);
-  text-decoration: none;
-  border: 1px solid var(--k-divider);
-  background: #fff;
-  box-shadow: 0 12px 34px rgb(0 0 0 / 0.045);
-  transition:
-    transform 160ms var(--k-ease-out),
-    box-shadow 160ms var(--k-ease-out),
-    border-color 160ms var(--k-ease-out);
-}
-
-.k-post-row[data-locked='true'] {
-  background: #fff;
+  outline-offset: -2px;
 }
 
 .k-post-meta {
-  grid-area: meta;
   display: flex;
-  flex-direction: row;
-  align-items: center;
   flex-wrap: wrap;
+  align-items: center;
   gap: 10px;
-  min-height: 24px;
   color: var(--k-text-tertiary);
 }
 
 .k-post-title {
-  grid-area: title;
   min-width: 0;
   color: var(--k-text-primary);
-  line-height: 1.12;
 }
 
 .k-post-excerpt {
-  grid-area: excerpt;
   max-width: none;
+  font-size: 15px;
+  line-height: 1.55;
   color: var(--k-text-secondary);
 }
 
 .k-post-action {
-  grid-area: action;
   align-self: end;
-  justify-self: start;
-  margin-top: 8px;
-  white-space: nowrap;
-  color: var(--k-accent);
+  color: var(--k-text-primary);
+  letter-spacing: 0.1em;
 }
 
 .k-post-lock {
   display: none;
 }
 
-.k-post-row:focus-visible {
-  outline: 2px solid var(--k-accent);
-  outline-offset: 3px;
+.k-patreon-fallback {
+  display: grid;
+  justify-items: start;
+  gap: 20px;
+  max-width: 640px;
+  padding: clamp(22px, 2.4vw, 32px);
+  border: 1px solid var(--k-divider);
+  background: var(--k-surface);
 }
 
-@media (hover: hover) and (pointer: fine) {
-  .k-post-row:hover {
-    border-color: rgb(232 74 74 / 0.42);
-    box-shadow: 0 18px 42px rgb(0 0 0 / 0.075);
-    transform: translateY(-2px);
-  }
-}
-
-/* Footer: the only bottom separator is divider.png. */
-.k-site-footer {
-  padding-block: clamp(24px, 3vw, 44px) clamp(34px, 4vw, 58px);
-}
-
-.k-footer-divider {
-  display: flex;
-  justify-content: center;
-  width: min(100% - 36px, 1180px);
-  margin: 0 auto clamp(28px, 3vw, 42px);
-}
-
-.k-footer-divider img {
-  width: min(640px, 82vw);
-  height: auto;
-  object-fit: contain;
-}
-
-.k-site-footer .k-shell {
-  justify-content: center !important;
-  text-align: center;
-}
-
-.k-footer-mark {
-  display: none;
-}
-
-.k-site-footer nav {
-  width: 100%;
-}
-
-.k-site-footer nav ul {
-  justify-content: center;
+.k-patreon-fallback-copy,
+.k-patreon-cta-row {
+  margin: 0;
 }
 
 @media (max-width: 1024px) {
@@ -797,476 +726,128 @@
   }
 }
 
-@media (max-width: 767px) {
-  #main > .k-section {
-    padding-block: clamp(44px, 12vw, 64px);
-  }
-
-  .k-brand-separator {
-    margin-bottom: clamp(24px, 7vw, 34px);
-  }
-
-  .k-brand-separator img {
-    width: min(170px, 44vw);
-  }
-
-  .k-section-title {
-    font-size: clamp(32px, 9.4vw, 44px);
-    line-height: 0.98;
-  }
-
-  .k-body {
-    font-size: 17px;
-    line-height: 1.58;
-  }
-
+@media (max-width: 639px) {
   .k-post-list {
-    grid-template-columns: 1fr;
-    gap: 12px;
-  }
-
-  .k-post-row {
-    min-height: 0;
-    padding: 20px 18px;
-  }
-
-  .k-footer-divider img {
-    width: min(520px, 92vw);
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
+/* ---------------------------------------------------------------------------
+   Article header
+   --------------------------------------------------------------------------- */
 
-/* 2026-09-18 — desktop proportion correction
-   Keep the mobile composition intact; desktop gets a wider text measure and
-   tighter vertical rhythm so the page reads like one designed canvas rather
-   than a sequence of oversized landing-page bands. */
-@media (min-width: 768px) {
-  #main > .k-section {
-    padding-block: clamp(34px, 3.1vw, 54px);
-  }
-
-  .k-brand-separator {
-    margin-bottom: clamp(18px, 1.7vw, 26px);
-  }
-
-  .k-brand-separator img {
-    width: min(184px, 14vw);
-  }
-
-  .k-section header[style] {
-    margin-bottom: clamp(16px, 1.6vw, 24px) !important;
-  }
-
-  .k-section-title {
-    font-size: clamp(32px, 1.65vw + 17px, 46px);
-    line-height: 0.98;
-  }
-
-  #game header,
-  #tiktok header,
-  #devlog header {
-    width: min(100%, 1180px);
-  }
-
-  #game .k-prose {
-    width: min(100%, 1040px);
-    max-width: none;
-    margin-inline: auto;
-    font-size: clamp(18.5px, 0.22vw + 17px, 20.5px);
-    line-height: 1.5;
-  }
-
-  #game .k-rt p {
-    margin-block: 0 0.85em;
-  }
-
-  #game .k-rt p:last-child {
-    margin-bottom: 0;
-  }
-
-  #watch > .k-shell > div:last-child,
-  #tiktok > .k-shell > div:last-child,
-  #devlog > .k-shell > div:last-child {
-    width: min(100%, 1180px);
-    max-width: 1180px;
-    margin-inline: auto;
-  }
+.k-article-head {
+  margin-top: 20px;
+  padding-bottom: clamp(20px, 2.4vw, 32px);
+  border-bottom: 1px solid var(--k-divider);
 }
 
-/* On phones the channel rail stays fixed while the hero is visible, then
-   disappears completely before the white content begins. */
-@media (max-width: 767px) {
-  .k-social-cluster {
-    position: fixed !important;
-    transition:
-      opacity 140ms var(--k-ease-out),
-      transform 140ms var(--k-ease-out),
-      visibility 140ms linear;
-  }
-
-  .k-social-cluster[data-hero-visible='false'] {
-    opacity: 0;
-    visibility: hidden;
-    pointer-events: none;
-    transform: translateY(-8px);
-  }
-
-  .k-social-cluster[data-hero-visible='true'] {
-    opacity: 1;
-    visibility: visible;
-    transform: none;
-  }
+.k-article-meta {
+  margin-top: 14px;
 }
 
-
-/* 2026-09-18 — content balance pass */
-@media (min-width: 768px) {
-  /* The game copy is intentionally centred and uses most of the same 1180px
-     canvas as Patreon instead of collapsing into a narrow reading column. */
-  #game .k-prose {
-    width: min(100%, 1080px);
-    max-width: none;
-    margin-inline: auto;
-    text-align: center;
-  }
-
-  #game .k-prose p {
-    max-width: none;
-    margin-inline: auto;
-  }
-
-  /* End sections sooner. The next section already contributes its own top
-     spacing + micro-mark, so a large bottom pad was doubling the white gap. */
-  #main > .k-section {
-    padding-top: clamp(30px, 2.7vw, 44px);
-    padding-bottom: clamp(16px, 1.45vw, 24px);
-  }
-
+.k-article-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--k-text-tertiary);
 }
 
-@media (max-width: 767px) {
-  /* Keep the mobile layout that already tested well, only trim the excess gap
-     after each section before the next micro-mark begins. */
-  #main > .k-section {
-    padding-bottom: clamp(26px, 7vw, 36px);
-  }
+/* ---------------------------------------------------------------------------
+   Footer
+   --------------------------------------------------------------------------- */
+
+.k-footer {
+  margin-top: clamp(16px, 2vw, 32px);
+  padding-block: clamp(36px, 4vw, 56px) clamp(28px, 3vw, 40px);
+  border-top: 1px solid var(--k-divider);
+  background: var(--k-surface);
 }
 
-
-/* 2026-09-18 — hero/status and final rhythm */
-
-/* The project label sits on the same horizontal level as the first item in the
-   side rail. It is removed from normal flow so the hero title keeps its own
-   composition instead of being pushed down by chrome. */
-.k-hero-status {
-  position: absolute;
-  top: max(var(--k-space-lg), env(safe-area-inset-top));
-  left: 50%;
-  z-index: 3;
-  margin: 0;
-  transform: translateX(-50%);
+.k-footer-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1fr);
+  gap: 32px clamp(24px, 4vw, 64px);
 }
 
-.k-hero-ui .k-shell > div {
-  padding-top: clamp(38px, 3.2vw, 48px);
-}
-
-/* One vertical rhythm value per breakpoint: the whitespace after a section is
-   exactly the same as the whitespace between the micro-mark separator and the
-   section title. */
-@media (min-width: 768px) {
-  #main > .k-section {
-    padding-bottom: clamp(18px, 1.7vw, 26px);
-  }
-
-  .k-brand-separator {
-    margin-bottom: clamp(18px, 1.7vw, 26px);
-  }
-}
-
-@media (max-width: 767px) {
-  .k-hero-status {
-    top: max(var(--k-space-md), env(safe-area-inset-top));
-  }
-
-  .k-hero-ui .k-shell > div {
-    padding-top: 42px;
-  }
-
-  #main > .k-section {
-    padding-bottom: clamp(24px, 7vw, 34px);
-  }
-
-  .k-brand-separator {
-    margin-bottom: clamp(24px, 7vw, 34px);
-  }
-}
-
-
-/* 2026-09-18 — final spacing and mobile title breaks */
-
-/* The status is optically centred, not merely box-centred. The old red spine
-   and left padding shifted the words to the right even though the element
-   itself sat at 50%. Match the first social item's text line, not just the
-   cluster container's outer edge. */
-.k-hero-status {
-  width: max-content;
-  max-width: calc(100vw - 48px);
-  left: 50%;
-  right: auto;
-  border-left: 0;
-  padding-left: 0;
-  text-align: center;
-  justify-content: center;
-  transform: translateX(-50%);
-}
-
-@media (min-width: 768px) {
-  .k-hero-status {
-    top: calc(max(var(--k-space-lg), env(safe-area-inset-top)) + var(--k-space-xs));
-  }
-
-  /* One rhythm unit:
-       end of content -> next separator
-       separator -> title
-     Previously both section bottom padding and next section top padding were
-     contributing, which doubled the apparent end gap. */
-  #main > .k-section {
-    padding-top: clamp(18px, 1.7vw, 26px);
-    padding-bottom: 0;
-  }
-
-  .k-brand-separator {
-    margin-bottom: clamp(18px, 1.7vw, 26px);
-  }
-
-  .k-section-title {
-    white-space: normal;
-  }
-}
-
-@media (max-width: 767px) {
-  .k-hero-status {
-    top: calc(max(var(--k-space-md), env(safe-area-inset-top)) + var(--k-space-xs));
-  }
-
-  #main > .k-section {
-    padding-top: clamp(24px, 7vw, 34px);
-    padding-bottom: 0;
-  }
-
-  .k-brand-separator {
-    margin-bottom: clamp(24px, 7vw, 34px);
-  }
-
-  /* Only the two headings that contain an intentional newline break on mobile.
-     Desktop collapses the same newline as normal whitespace. */
-  .k-section-title {
-    white-space: pre-line;
-  }
-}
-
-
-/* Reference-style gaming title reveal.
-   The start state is JS-only; these rules describe only stable layout. */
-.k-game-title-line {
-  display: inline;
-}
-
-.k-game-title-line + .k-game-title-line::before {
-  content: ' ';
-}
-
-.k-game-title-word {
-  display: inline-block;
-  backface-visibility: hidden;
-}
-
-@media (max-width: 767px) {
-  .k-game-title-line {
-    display: block;
-  }
-
-  .k-game-title-line + .k-game-title-line::before {
-    content: none;
-  }
-}
-
-
-/* Homepage gameplay video
-   Same measure as the explanatory copy below it, with a deliberate breathing
-   space between media and text. */
-#game .k-intro-block--video {
-  width: min(100%, 1080px);
-  margin: 0 auto clamp(24px, 2.2vw, 34px);
-}
-
-#game .k-intro-block--video .k-frame {
-  width: 100%;
-}
-
-#game .k-intro-block-title {
-  margin: var(--k-space-sm) 0 0;
-  text-align: center;
-}
-
-@media (max-width: 767px) {
-  #game .k-intro-block--video {
-    width: 100%;
-    margin-bottom: clamp(20px, 6vw, 28px);
-  }
-}
-
-
-/* 2026-09-24 — square TK footer mark
-   divider.png is now the supplied square TK icon rather than a horizontal
-   divider artwork, so keep it as a compact signature instead of letting the
-   old 640px rule create a huge square footer block. */
-.k-footer-divider img {
-  width: min(118px, 24vw);
-}
-
-@media (max-width: 767px) {
-  .k-footer-divider img {
-    width: min(96px, 26vw);
-  }
-}
-
-
-/* 2026-09-24 — preserve original hero logo visual height
-   The previous hero artwork was 1703×562 (aspect ≈ 3.03:1). The new supplied
-   mark is square, so keeping the old width rules made it roughly three times
-   taller. Size the square mark by the HEIGHT the old artwork actually occupied
-   at each breakpoint, while leaving the rest of the hero composition intact. */
-.k-hero-logo {
+.k-footer-logo {
+  display: block;
   width: auto;
-  max-width: none;
-  height: min(20.46vw, 205px);
+  height: 22px;
 }
 
-@media (max-width: 1024px) and (min-width: 768px) {
-  .k-hero-logo {
-    width: auto;
-    height: min(23.76vw, 198px);
+.k-footer-about {
+  margin: 16px 0 0;
+  max-width: 44ch;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--k-text-secondary);
+}
+
+.k-footer-heading {
+  margin: 0 0 10px;
+  color: var(--k-text-tertiary);
+}
+
+.k-footer-links {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.k-footer-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  font-size: 14px;
+  color: var(--k-text-secondary);
+  text-decoration: none;
+  transition: color var(--k-motion-focus) var(--k-ease-out);
+}
+
+.k-footer-links a:hover,
+.k-footer-links a:focus-visible {
+  color: var(--k-text-primary);
+}
+
+.k-footer-legal {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 24px;
+  margin-top: clamp(28px, 3vw, 44px);
+  padding-top: 20px;
+  border-top: 1px solid var(--k-divider);
+  font-size: 13px;
+  color: var(--k-text-tertiary);
+}
+
+.k-footer-legal p {
+  margin: 0;
+}
+
+@media (pointer: coarse) {
+  .k-footer-links a {
+    min-height: var(--k-touch-target-min);
   }
 }
 
 @media (max-width: 767px) {
-  .k-hero-logo {
-    width: auto;
-    height: min(28.38vw, 165px);
+  .k-footer-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .k-footer-brand {
+    grid-column: 1 / -1;
   }
 }
 
+/* ---------------------------------------------------------------------------
+   Not found
+   --------------------------------------------------------------------------- */
 
-/* ============================================================================
-   PHONE HERO — the footage, then the introduction
-   ----------------------------------------------------------------------------
-   Below 768px the hero is two screens made from the one section the server
-   already renders (components/sections/HeroSection.tsx):
-
-     1. The media layer becomes the whole first screen: the real Civic on the
-        night highway, with nothing over it but the channel rail. No logo, no
-        title, no copy, no treatment gradient, no scroll cue.
-     2. The UI group, which overlays the lower third on desktop, flows BELOW
-        the footage on the site's black as the introduction — the subtitle set
-        as the headline, then the description.
-
-   Everything here is keyed on `data-mobile-video`, which the hero sets only
-   when it has footage to show, and lives inside the phone media query. A
-   desktop viewport never matches a rule in this block.
-   ========================================================================== */
-
-@media (max-width: 767px) {
-  .k-hero[data-mobile-video='true'] {
-    display: block;
-    min-height: 0;
-    padding: 0;
-  }
-
-  /* Exactly one SMALL viewport height: the height with the browser's chrome
-     shown. Collapsing the address bar on scroll then never resizes the stage,
-     so there is no jump. Plain vh stands in where svh is not understood. */
-  .k-hero[data-mobile-video='true'] .k-hero-media {
-    position: relative;
-    inset: auto;
-    height: 100vh;
-    height: 100svh;
-    background: var(--k-background);
-  }
-
-  /* No gradient over the footage. The rail carries its own ground. */
-  .k-hero[data-mobile-video='true'] .k-hero-treatment {
-    display: none;
-  }
-
-  /* The introduction. The rail no longer sits over this group, so its top
-     padding is a rhythm value rather than a clearance. */
-  .k-hero[data-mobile-video='true'] .k-hero-ui {
-    background: var(--k-background);
-    padding-top: clamp(56px, 15vw, 76px);
-    padding-bottom: clamp(56px, 15vw, 76px);
-  }
-
-  .k-hero[data-mobile-video='true'] .k-hero-ui .k-shell > div {
-    padding-top: 0;
-  }
-
-  /* The H1 stays in the document — it is the page's name for a crawler and a
-     screen reader, and the section is labelled by it. It is the LOGO that
-     leaves the phone's first screen, so the heading is clipped, not removed. */
-  .k-hero[data-mobile-video='true'] .k-hero-identity {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    padding: 0;
-    margin: -1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-
-  /* The status line, when one is configured, joins the introduction instead
-     of floating over the footage. */
-  .k-hero[data-mobile-video='true'] .k-hero-status {
-    position: static;
-    transform: none;
-    margin: 0 auto clamp(18px, 5vw, 24px);
-  }
-
-  /* The headline: the section-title scale the rest of the page uses. The
-     inline margin and colour the desktop composition sets are overridden
-     here, hence the !important. */
-  .k-hero[data-mobile-video='true'] .k-hero-subtitle {
-    margin-top: 0 !important;
-    color: var(--k-text-primary) !important;
-    font-size: clamp(32px, 9.4vw, 44px);
-    letter-spacing: 0.01em;
-    line-height: 0.98;
-  }
-
-  /* The description. The copy's own blank lines become paragraph breaks —
-     `pre-line` honours the newlines the content carries without touching the
-     markup the desktop composition renders as one block. */
-  .k-hero[data-mobile-video='true'] .k-hero-description {
-    margin-top: clamp(24px, 6.5vw, 32px) !important;
-    max-width: 34ch !important;
-    white-space: pre-line;
-    color: var(--k-text-secondary);
-  }
-}
-
-/* The game title's reveal (components/motion/GameTitleReveal.tsx) holds its
-   words in a 3D start state until the heading scrolls into view, and a word
-   rotated 36 degrees reaches 2-3px past the right edge of a 360px viewport —
-   measured at 362.7px. With the footage hero that heading now starts BELOW the
-   first screen, so the start state is held while the page loads and the
-   document is 364px wide on a 360px phone: a horizontal pan nobody asked for.
-   Clip the main column's x-overflow on phones. `clip`, not `hidden`, so #main
-   does not become a scroll container and nothing about vertical scrolling or
-   sticky positioning changes. */
-@media (max-width: 767px) {
-  #main {
-    overflow-x: clip;
-  }
+.k-notfound-action {
+  margin: 0;
 }

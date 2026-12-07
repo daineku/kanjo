@@ -1,8 +1,8 @@
 import type { Metadata } from 'next'
 
 import { LegalPage } from '@/components/kanjo/LegalPage'
-import { SiteHeader } from '@/components/layout/SiteHeader'
 import { resolveContentSource } from '@/lib/content/source'
+import { SITE_NAME } from '@/lib/brand'
 import { buildPageMetadata } from '@/lib/seo/metadata'
 
 /**
@@ -17,7 +17,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const settings = await source.getSiteSettings()
   return buildPageMetadata(settings, {
     title: settings.legal.terms.title,
-    description: `${settings.legal.terms.title} for ${settings.title}, published by ${settings.publisher.name}.`,
+    description: `${settings.legal.terms.title} for ${SITE_NAME}: what this website does, and the terms it is offered on.`,
     path: '/terms',
   })
 }
@@ -26,9 +26,6 @@ export default async function TermsPage() {
   const source = await resolveContentSource()
   const settings = await source.getSiteSettings()
   return (
-    <>
-      {settings.chrome.headerOnReadingPages && <SiteHeader settings={settings} />}
-      <LegalPage id="terms" document={settings.legal.terms} />
-    </>
+    <LegalPage id="terms" document={settings.legal.terms} />
   )
 }

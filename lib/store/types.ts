@@ -1,5 +1,5 @@
 /**
- * THE KANJO PARTS — the storefront contract.
+ * LAPFIRE Parts — the storefront contract.
  *
  * Every shape the Next.js site receives from the commerce backend (the Strapi
  * app in /cms, its `storefront` API) is declared here and nowhere else. The CMS

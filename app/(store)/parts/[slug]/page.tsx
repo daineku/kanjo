@@ -17,7 +17,7 @@ import { ProductGrid } from '@/components/store/ProductCard'
 import { ReportReview, ReviewForm } from '@/components/store/ReviewForms'
 import { Breadcrumbs, Notice, StoreSection, StoreUnavailable } from '@/components/store/StoreChrome'
 import { renderRichText } from '@/lib/richText'
-import { ProductStructuredData, STORE_NAME, storePageMetadata } from '@/lib/seo/store'
+import { ProductStructuredData, storePageMetadata } from '@/lib/seo/store'
 import { findRedirect, getProduct, getProductReviews } from '@/lib/store/client'
 import { countryName } from '@/lib/store/countries'
 import { categoryTrail, relatedProducts } from '@/lib/store/filter'
@@ -52,6 +52,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params
   const { settings } = await loadStorePage()
   const lookup = await getProduct(slug)
+  // A missing product is a 404 and says so. An OUTAGE says nothing about the
+  // product at all: the page itself fails (see StoreUnavailable), so no
+  // "noindex" is ever cached against an address that exists.
+  if (lookup.state === 'unavailable') return { title: { absolute: STORE_TITLE } }
   if (lookup.state !== 'found') return { title: { absolute: STORE_TITLE }, robots: { index: false } }
   const product = lookup.product
   const title = product.seoTitle ?? [product.brand, product.name].filter(Boolean).join(' ')
@@ -60,7 +64,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     description:
       product.seoDescription ??
       product.shortDescription ??
-      `${product.name}${product.brand ? ` by ${product.brand}` : ''} at ${STORE_NAME}.`,
+      `${product.name}${product.brand ? ` by ${product.brand}` : ''}: condition, provenance, recorded vehicle fitment and price at ${STORE_TITLE}.`,
     path: `/parts/${product.slug}`,
     canonical: safeCanonical(product.canonicalUrl) ?? `/parts/${product.slug}`,
     noIndex: product.noIndex || product.isSample,
@@ -98,6 +102,10 @@ function buyOptions(product: ProductDetail): BuyOption[] {
       maxQuantity: product.maxQuantity,
     },
   ]
+}
+
+function sentence(label: string) {
+  return label.charAt(0) + label.slice(1).toLowerCase()
 }
 
 function yearRange(from: number, to?: number) {
@@ -185,15 +193,15 @@ export default async function ProductPage({ params }: Props) {
               </>
             ) : (
               <div className="k-store-gallery-main k-store-card-noimage">
-                <span className="k-small">NO PHOTO YET</span>
+                <span className="k-small">No photo</span>
               </div>
             )}
           </div>
 
           <div className="k-store-buybox">
             {product.isSample && (
-              <Notice tone="warning" title="SAMPLE - NOT FOR SALE">
-                <p>This is illustrative development data, not a real product. It cannot be ordered.</p>
+              <Notice tone="warning" title="Sample - not for sale">
+                <p>This is test data for developing this site, not a real product. It cannot be ordered.</p>
               </Notice>
             )}
             {product.brand && (
@@ -235,15 +243,15 @@ export default async function ProductPage({ params }: Props) {
                     ? `Made to order. Expected dispatch within ${handling} business days of payment.`
                     : product.availability === 'source_on_demand'
                       ? `Sourced after your order. Expected dispatch within ${handling} business days of payment.`
-                      : `${AVAILABILITY_LABEL[product.availability]}. Expected dispatch within ${handling} business days of payment.`}
+                      : `${sentence(AVAILABILITY_LABEL[product.availability])}. Expected dispatch within ${handling} business days of payment.`}
                 </dd>
               </div>
               <div>
                 <dt className="k-small">SHIPPING</dt>
                 <dd>
                   {product.internationalShipping
-                    ? 'Ships from Thailand. Rates are shown in the cart for confirmed destinations. Import duties and taxes may apply.'
-                    : 'Not eligible for international shipping. Ask us about collection or local delivery.'}
+                    ? 'Rates are shown in the cart for destinations with a confirmed shipping service. Import duties and taxes may apply.'
+                    : 'This item is not available for international shipping.'}
                 </dd>
               </div>
               {product.countryOfOrigin && (
@@ -256,7 +264,7 @@ export default async function ProductPage({ params }: Props) {
           </div>
         </div>
 
-        <StoreSection id="fitment" eyebrow="COMPATIBILITY" heading="VEHICLE FITMENT">
+        <StoreSection id="fitment" heading="Vehicle fitment">
           {product.fitmentDetails.length === 0 ? (
             <p className="k-body">
               {product.universalFit
@@ -302,13 +310,13 @@ export default async function ProductPage({ params }: Props) {
             </div>
           )}
           <p className="k-small k-store-fit-note">
-            CONFIRMED: checked against the vehicle. CONDITIONAL: fits with the noted requirement. UNVERIFIED: reported but
-            not yet checked by us.
+            Confirmed: checked against the vehicle. Conditional: fits with the noted requirement. Unverified: reported
+            but not yet checked by us.
           </p>
         </StoreSection>
 
         {(product.description || product.specifications.length > 0) && (
-          <StoreSection id="details" eyebrow="DETAILS" heading="DESCRIPTION AND SPECIFICATIONS">
+          <StoreSection id="details" heading="Description and specifications">
             {product.description && <div className="k-body k-prose k-rt">{renderRichText(product.description)}</div>}
             {(product.specifications.length > 0 || product.weightGrams || product.dimensionsMm) && (
               <dl className="k-store-specs">
@@ -347,11 +355,11 @@ export default async function ProductPage({ params }: Props) {
         )}
 
         {catalog?.settings.reviewsEnabled !== false && (
-          <StoreSection id="reviews" eyebrow="CUSTOMERS" heading="REVIEWS">
+          <StoreSection id="reviews" heading="Reviews">
             {reviews.summary && reviews.summary.count > 0 ? (
               <p className="k-small">
-                AVERAGE {reviews.summary.average.toFixed(1)} / 5 FROM {reviews.summary.count}{' '}
-                {reviews.summary.count === 1 ? 'REVIEW' : 'REVIEWS'}
+                Average {reviews.summary.average.toFixed(1)} / 5 from {reviews.summary.count}{' '}
+                {reviews.summary.count === 1 ? 'review' : 'reviews'}
               </p>
             ) : (
               <p className="k-body">No reviews yet.</p>
@@ -391,7 +399,7 @@ export default async function ProductPage({ params }: Props) {
         )}
 
         {related.length > 0 && (
-          <StoreSection id="related" eyebrow="ALSO CONSIDER" heading="RELATED PARTS">
+          <StoreSection id="related" heading="Related parts">
             <ProductGrid products={related} />
           </StoreSection>
         )}

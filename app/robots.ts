@@ -31,7 +31,7 @@ export default async function robots(): Promise<MetadataRoute.Robots> {
         allow: '/',
         // The store's private and transactional routes. Harmless when the store
         // is off (they are 404s), and correct the moment it is on.
-        disallow: ['/cart', '/checkout', '/orders/', '/api/', '/parts/search'],
+        disallow: ['/cart', '/checkout', '/orders/', '/api/', '/admin', '/parts/search'],
       },
     ],
     sitemap: `${origin}/sitemap.xml`,

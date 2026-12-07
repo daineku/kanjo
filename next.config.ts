@@ -1,6 +1,7 @@
 import type { NextConfig } from 'next'
 
 import { mediaRemotePattern } from './lib/media/remotePattern.ts'
+import { legacyRedirects } from './lib/seo/domain.ts'
 import { storeMediaPatternFromEnv } from './lib/store/config.ts'
 
 /**
@@ -84,6 +85,20 @@ const nextConfig: NextConfig = {
     formats: ['image/avif', 'image/webp'],
   },
   poweredByHeader: false,
+
+  /**
+   * The domain cutover, when one has been authorised. Returns NO rules unless
+   * NEXT_PUBLIC_SITE_URL, LEGACY_HOSTS and LEGACY_REDIRECT_ENABLED=true are all
+   * set, so every deployment today is unaffected. See lib/seo/domain.ts.
+   */
+  async redirects() {
+    return legacyRedirects({
+      NEXT_PUBLIC_SITE_URL: process.env.NEXT_PUBLIC_SITE_URL,
+      LEGACY_HOSTS: process.env.LEGACY_HOSTS,
+      LEGACY_REDIRECT_ENABLED: process.env.LEGACY_REDIRECT_ENABLED,
+      LEGACY_ROOT_TARGET: process.env.LEGACY_ROOT_TARGET,
+    })
+  },
 }
 
 export default nextConfig
